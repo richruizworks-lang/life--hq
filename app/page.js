@@ -42,12 +42,21 @@ function LifeHQPage() {
   });
 
   // Inline Edit Form State
- // Custom Side Lists State
-const [customLists, setCustomLists] = useState([
-  { id: '1', title: 'Grocery List', items: ['Milk', 'Eggs', 'Coffee'] }
-]);
-const [newListTitle, setNewListTitle] = useState('');
-const [newItemText, setNewItemText] = useState({});
+  const [editingId, setEditingId] = useState(null);
+  const [editForm, setEditForm] = useState({
+    title: '',
+    category: 'Personal',
+    priority: 'medium',
+    due_date: '',
+    entry_type: 'task',
+  });
+
+  // Custom Side Lists State
+  const [customLists, setCustomLists] = useState([
+    { id: '1', title: 'Grocery List', items: ['Milk', 'Eggs', 'Coffee'] },
+  ]);
+  const [newListTitle, setNewListTitle] = useState('');
+  const [newItemText, setNewItemText] = useState({});
 
   // Initialize Local Dates Once on Mount
   useEffect(() => {
@@ -56,7 +65,7 @@ const [newItemText, setNewItemText] = useState({});
     const tmStr = toDateInputValue(addDays(now, 1));
     setTodayStr(tStr);
     setTomorrowStr(tmStr);
-    setForm((f) => ({ ...f, due_date: tStr }));
+    setForm((f) => ({ ...f, due_date: tStr + 'T09:00' }));
   }, []);
 
   // Load Tasks from Supabase
@@ -99,14 +108,13 @@ const [newItemText, setNewItemText] = useState({});
       setLoading(true);
       setError('');
 
-      // Sync overdue status via RPC if available
       try {
         await supabaseRequest('/rest/v1/rpc/normalize_overdue', {
           method: 'POST',
           body: JSON.stringify({}),
         });
       } catch {
-        // Ignore if RPC doesn't exist yet; client-side deriveStatus handles it
+        // Ignore if RPC doesn't exist
       }
 
       const data = await supabaseRequest(
@@ -123,7 +131,7 @@ const [newItemText, setNewItemText] = useState({});
 
   function deriveStatus(item) {
     if (item.completed_at || item.status === 'completed') return 'completed';
-    if (todayStr && item.due_date && item.due_date < todayStr) return 'overdue';
+    if (todayStr && item.due_date && item.due_date.slice(0, 10) < todayStr) return 'overdue';
     return 'open';
   }
 
@@ -136,7 +144,6 @@ const [newItemText, setNewItemText] = useState({});
     [items, todayStr]
   );
 
-  // Dynamic list of all categories present in DB + defaults
   const availableCategories = useMemo(() => {
     const set = new Set(CATEGORIES);
     normalizedItems.forEach((i) => {
@@ -145,36 +152,50 @@ const [newItemText, setNewItemText] = useState({});
     return Array.from(set);
   }, [normalizedItems]);
 
-  // Filtered Open Buckets
   const matchesCategory = (item) =>
     categoryFilter === 'All Categories' || item.category === categoryFilter;
 
-  const dueTodayItems = normalizedItems
-  .filter((i) => {
-    if (i.status === 'completed' || !matchesCategory(i)) return false;
-    return !i.due_date || i.due_date.startsWith(todayStr) || i.status === 'overdue';
-  })
-  .sort((a, b) => (a.due_date || '').localeCompare(b.due_date || ''));
+  const dueTodayItems = useMemo(
+    () =>
+      normalizedItems
+        .filter((i) => {
+          if (i.status === 'completed' || !matchesCategory(i)) return false;
+          return !i.due_date || i.due_date.startsWith(todayStr) || i.status === 'overdue';
+        })
+        .sort((a, b) => (a.due_date || '').localeCompare(b.due_date || '')),
+    [normalizedItems, todayStr, categoryFilter]
+  );
 
-const dueTomorrowItems = normalizedItems
-  .filter(
-    (i) => i.status !== 'completed' && matchesCategory(i) && (i.due_date || '').startsWith(tomorrowStr)
-  )
-  .sort((a, b) => (a.due_date || '').localeCompare(b.due_date || ''));
+  const dueTomorrowItems = useMemo(
+    () =>
+      normalizedItems
+        .filter(
+          (i) => i.status !== 'completed' && matchesCategory(i) && (i.due_date || '').startsWith(tomorrowStr)
+        )
+        .sort((a, b) => (a.due_date || '').localeCompare(b.due_date || '')),
+    [normalizedItems, tomorrowStr, categoryFilter]
+  );
 
-const beyondTomorrowItems = normalizedItems
-  .filter((i) => {
-    if (i.status === 'completed' || !matchesCategory(i)) return false;
-    return i.due_date && i.due_date > tomorrowStr + 'T23:59';
-  })
-  .sort((a, b) => (a.due_date || '').localeCompare(b.due_date || ''));
+  const beyondTomorrowItems = useMemo(
+    () =>
+      normalizedItems
+        .filter((i) => {
+          if (i.status === 'completed' || !matchesCategory(i)) return false;
+          return i.due_date && i.due_date > tomorrowStr + 'T23:59';
+        })
+        .sort((a, b) => (a.due_date || '').localeCompare(b.due_date || '')),
+    [normalizedItems, tomorrowStr, categoryFilter]
+  );
 
-  // Completed Today vs 14-Day Archive
-  const completedTodayItems = normalizedItems.filter((i) => {
-    if (i.status !== 'completed' || !matchesCategory(i)) return false;
-    if (!i.completed_at) return true;
-    return toDateInputValue(i.completed_at) === todayStr;
-  });
+  const completedTodayItems = useMemo(
+    () =>
+      normalizedItems.filter((i) => {
+        if (i.status !== 'completed' || !matchesCategory(i)) return false;
+        if (!i.completed_at) return true;
+        return toDateInputValue(i.completed_at) === todayStr;
+      }),
+    [normalizedItems, todayStr, categoryFilter]
+  );
 
   const archive14dItems = useMemo(() => {
     if (!todayStr) return [];
@@ -195,7 +216,6 @@ const beyondTomorrowItems = normalizedItems
       ? dueTomorrowItems
       : beyondTomorrowItems;
 
-  // Daily Progress Calculation
   const todayTotalCount = dueTodayItems.length + completedTodayItems.length;
   const todayDoneCount = completedTodayItems.length;
   const todayLeftCount = dueTodayItems.length;
@@ -216,7 +236,7 @@ const beyondTomorrowItems = normalizedItems
             title: form.title.trim(),
             category: form.category || 'Personal',
             priority: form.priority,
-            due_date: form.due_date || todayStr || null,
+            due_date: form.due_date || null,
             entry_type: form.entry_type || 'task',
             completed_at: null,
             status: 'open',
@@ -316,7 +336,6 @@ const beyondTomorrowItems = normalizedItems
   return (
     <main className="min-h-screen bg-black text-zinc-100">
       <div className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6">
-        {/* Header */}
         <header className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
           <div>
             <h1 className="text-3xl font-bold tracking-tight text-emerald-400">
@@ -353,7 +372,6 @@ const beyondTomorrowItems = normalizedItems
         </header>
 
         {viewMode === 'archive' ? (
-          /* 14-Day Archive View */
           <section className="rounded-xl border border-purple-900/60 bg-purple-950/15 p-5">
             <h2 className="mb-4 text-base font-semibold text-purple-200">
               Completed Archive (Last 14 Days)
@@ -388,7 +406,6 @@ const beyondTomorrowItems = normalizedItems
           </section>
         ) : (
           <>
-            {/* Daily Progress Card */}
             <section className="mb-5 rounded-xl border border-emerald-950 bg-zinc-950/90 p-5 shadow-[0_0_25px_rgba(16,185,129,0.05)]">
               <div className="flex items-center gap-5">
                 <ProgressRing
@@ -407,7 +424,6 @@ const beyondTomorrowItems = normalizedItems
               </div>
             </section>
 
-            {/* Single-Row Add Task Bar */}
             <section className="mb-5 rounded-xl border border-emerald-950 bg-zinc-950/90 p-3.5">
               <form
                 onSubmit={addItem}
@@ -441,7 +457,7 @@ const beyondTomorrowItems = normalizedItems
                   <option value="high">High</option>
                 </select>
                 <input
-                  type="date"
+                  type="datetime-local"
                   className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500 sm:col-span-2"
                   value={form.due_date}
                   onChange={(e) => setForm((f) => ({ ...f, due_date: e.target.value }))}
@@ -456,7 +472,6 @@ const beyondTomorrowItems = normalizedItems
               </form>
             </section>
 
-            {/* Tabs & Category Filter Row */}
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap gap-2">
                 <TabButton
@@ -493,7 +508,6 @@ const beyondTomorrowItems = normalizedItems
               </div>
             </div>
 
-            {/* Open Tasks Container */}
             <section className="mb-6 rounded-xl border border-emerald-950 bg-zinc-950/90">
               <div className="border-b border-emerald-950/80 px-4 py-3">
                 <h2 className="text-sm font-semibold text-emerald-400">Open Tasks</h2>
@@ -544,11 +558,13 @@ const beyondTomorrowItems = normalizedItems
                               <option value="high">High</option>
                             </select>
                             <input
-  type="datetime-local"
-  className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500 sm:col-span-2"
-  value={form.due_date}
-  onChange={(e) => setForm((f) => ({ ...f, due_date: e.target.value }))}
-/>
+                              type="datetime-local"
+                              className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm"
+                              value={editForm.due_date || ''}
+                              onChange={(e) =>
+                                setEditForm((f) => ({ ...f, due_date: e.target.value }))
+                              }
+                            />
                             <div className="flex gap-2 sm:col-span-5">
                               <button
                                 onClick={() => saveEdit(item.id)}
@@ -587,7 +603,7 @@ const beyondTomorrowItems = normalizedItems
                                         : 'border-zinc-800 bg-zinc-900 text-zinc-300'
                                     }`}
                                   >
-                                    Due: {item.due_date || 'No date'}
+                                    Due: {item.due_date ? item.due_date.replace('T', ' ') : 'No date'}
                                   </span>
                                 </div>
                               </div>
@@ -616,7 +632,6 @@ const beyondTomorrowItems = normalizedItems
               )}
             </section>
 
-            {/* Completed Today Section */}
             <section className="mb-6 rounded-xl border border-purple-900/70 bg-purple-950/15">
               <div className="border-b border-purple-900/50 px-4 py-3">
                 <h2 className="text-sm font-semibold text-purple-200">Completed Today</h2>
@@ -655,126 +670,122 @@ const beyondTomorrowItems = normalizedItems
         )}
 
         {/* Custom Side Lists Section */}
-      <section className="mb-6 rounded-xl border border-emerald-950 bg-zinc-950/90 p-5">
-        <h2 className="mb-4 text-base font-semibold text-emerald-400">Custom Lists (Scratchpads)</h2>
-        
-        {/* Add New List Form */}
-        <div className="mb-4 flex gap-2">
-          <input
-            className="rounded-md border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-sm text-white placeholder-zinc-500 outline-none focus:border-emerald-500 flex-1"
-            placeholder="New list title (e.g., Grocery List)..."
-            value={newListTitle}
-            onChange={(e) => setNewListTitle(e.target.value)}
-          />
-          <button
-            onClick={() => {
-              if (!newListTitle.trim()) return;
-              setCustomLists([
-                ...customLists,
-                { id: Date.now().toString(), title: newListTitle.trim(), items: [] }
-              ]);
-              setNewListTitle('');
-            }}
-            className="rounded-md bg-emerald-500 px-4 py-1.5 text-sm font-semibold text-black hover:bg-emerald-400"
-          >
-            Add List
-          </button>
-        </div>
+        <section className="mb-6 rounded-xl border border-emerald-950 bg-zinc-950/90 p-5">
+          <h2 className="mb-4 text-base font-semibold text-emerald-400">Custom Lists (Scratchpads)</h2>
+          
+          <div className="mb-4 flex gap-2">
+            <input
+              className="rounded-md border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-sm text-white placeholder-zinc-500 outline-none focus:border-emerald-500 flex-1"
+              placeholder="New list title (e.g., Grocery List)..."
+              value={newListTitle}
+              onChange={(e) => setNewListTitle(e.target.value)}
+            />
+            <button
+              onClick={() => {
+                if (!newListTitle.trim()) return;
+                setCustomLists([
+                  ...customLists,
+                  { id: Date.now().toString(), title: newListTitle.trim(), items: [] },
+                ]);
+                setNewListTitle('');
+              }}
+              className="rounded-md bg-emerald-500 px-4 py-1.5 text-sm font-semibold text-black hover:bg-emerald-400"
+            >
+              Add List
+            </button>
+          </div>
 
-        {/* Render Custom Lists */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          {customLists.map((list) => (
-            <div key={list.id} className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-4">
-              <div className="mb-3 flex items-center justify-between">
-                <h3 className="font-semibold text-emerald-300">{list.title}</h3>
-                <button
-                  onClick={() => {
-                    setCustomLists(customLists.filter((l) => l.id !== list.id));
-                  }}
-                  className="text-xs text-zinc-500 hover:text-red-400"
-                >
-                  Delete List
-                </button>
-              </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {customLists.map((list) => (
+              <div key={list.id} className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-4">
+                <div className="mb-3 flex items-center justify-between">
+                  <h3 className="font-semibold text-emerald-300">{list.title}</h3>
+                  <button
+                    onClick={() => {
+                      setCustomLists(customLists.filter((l) => l.id !== list.id));
+                    }}
+                    className="text-xs text-zinc-500 hover:text-red-400"
+                  >
+                    Delete List
+                  </button>
+                </div>
 
-              {/* Items in List */}
-              <div className="space-y-2 mb-3">
-                {list.items.length === 0 ? (
-                  <p className="text-xs text-zinc-500">No items yet.</p>
-                ) : (
-                  list.items.map((itemText, idx) => (
-                    <div key={idx} className="flex items-center justify-between text-sm text-zinc-200">
-                      <span>• {itemText}</span>
-                      <button
-                        onClick={() => {
-                          const updatedItems = list.items.filter((_, i) => i !== idx);
-                          setCustomLists(
-                            customLists.map((l) => (l.id === list.id ? { ...l, items: updatedItems } : l))
-                          );
-                        }}
-                        className="text-xs text-zinc-600 hover:text-red-400"
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  ))
-                )}
-              </div>
+                <div className="mb-3 space-y-2">
+                  {list.items.length === 0 ? (
+                    <p className="text-xs text-zinc-500">No items yet.</p>
+                  ) : (
+                    list.items.map((itemText, idx) => (
+                      <div key={idx} className="flex items-center justify-between text-sm text-zinc-200">
+                        <span>• {itemText}</span>
+                        <button
+                          onClick={() => {
+                            const updatedItems = list.items.filter((_, i) => i !== idx);
+                            setCustomLists(
+                              customLists.map((l) => (l.id === list.id ? { ...l, items: updatedItems } : l))
+                            );
+                          }}
+                          className="text-xs text-zinc-600 hover:text-red-400"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
 
-              {/* Add Item to List Form */}
-              <div className="flex gap-2">
-                <input
-                  className="rounded border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-xs text-white placeholder-zinc-600 outline-none focus:border-emerald-500 flex-1"
-                  placeholder="Add item..."
-                  value={newItemText[list.id] || ''}
-                  onChange={(e) =>
-                    setNewItemText({ ...newItemText, [list.id]: e.target.value })
-                  }
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && newItemText[list.id]?.trim()) {
-                      const val = newItemText[list.id].trim();
+                <div className="flex gap-2">
+                  <input
+                    className="rounded border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-xs text-white placeholder-zinc-600 outline-none focus:border-emerald-500 flex-1"
+                    placeholder="Add item..."
+                    value={newItemText[list.id] || ''}
+                    onChange={(e) =>
+                      setNewItemText({ ...newItemText, [list.id]: e.target.value })
+                    }
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && newItemText[list.id]?.trim()) {
+                        const val = newItemText[list.id].trim();
+                        setCustomLists(
+                          customLists.map((l) =>
+                            l.id === list.id ? { ...l, items: [...l.items, val] } : l
+                          )
+                        );
+                        setNewItemText({ ...newItemText, [list.id]: '' });
+                      }
+                    }}
+                  />
+                  <button
+                    onClick={() => {
+                      const val = newItemText[list.id]?.trim();
+                      if (!val) return;
                       setCustomLists(
                         customLists.map((l) =>
                           l.id === list.id ? { ...l, items: [...l.items, val] } : l
                         )
                       );
                       setNewItemText({ ...newItemText, [list.id]: '' });
-                    }
-                  }}
-                />
-                <button
-                  onClick={() => {
-                    const val = newItemText[list.id]?.trim();
-                    if (!val) return;
-                    setCustomLists(
-                      customLists.map((l) =>
-                        l.id === list.id ? { ...l, items: [...l.items, val] } : l
-                      )
-                    );
-                    setNewItemText({ ...newItemText, [list.id]: '' });
-                  }}
-                  className="rounded bg-zinc-800 px-3 py-1 text-xs text-emerald-400 hover:bg-zinc-700"
-                >
-                  Add
-                </button>
+                    }}
+                    className="rounded bg-zinc-800 px-3 py-1 text-xs text-emerald-400 hover:bg-zinc-700"
+                  >
+                    Add
+                  </button>
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
-      </section>
+            ))}
+          </div>
+        </section>
 
-      {error ? (
-        <div className="mb-4 rounded-lg border border-red-800 bg-red-950/40 p-3 text-sm text-red-200">
-          {error}
-        </div>
-      ) : null}
+        {error ? (
+          <div className="mb-4 rounded-lg border border-red-800 bg-red-950/40 p-3 text-sm text-red-200">
+            {error}
+          </div>
+        ) : null}
 
-      <footer className="border-t border-zinc-900 pt-4 text-center text-xs text-emerald-500/80">
-        Created by Rich Ruiz
-      </footer>
-    </div>
-  </main>
-);
+        <footer className="border-t border-zinc-900 pt-4 text-center text-xs text-emerald-500/80">
+          Created by Rich Ruiz
+        </footer>
+      </div>
+    </main>
+  );
 }
 
 function TabButton({ active = false, onClick = () => {}, label = '' }) {
