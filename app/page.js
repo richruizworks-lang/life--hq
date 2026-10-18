@@ -794,3 +794,137 @@ function LifeHQPage() {
                       <button
                         onClick={() => {
                           const val = newItemText.trim();
+                          if (!val) return;
+                          setCustomLists(
+                            customLists.map((l) =>
+                              l.id === activeList.id ? { ...l, items: [...l.items, val] } : l
+                            )
+                          );
+                          setNewItemText('');
+                        }}
+                        className="rounded bg-zinc-800 px-3 py-1 text-xs text-emerald-400 hover:bg-zinc-700"
+                      >
+                        Add
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </section>
+            </div>
+          </div>
+        )}
+
+        {error ? (
+          <div className="mt-6 rounded-lg border border-red-800 bg-red-950/40 p-3 text-sm text-red-200">
+            {error}
+          </div>
+        ) : null}
+
+        <footer className="mt-8 border-t border-zinc-900 pt-4 text-center text-xs text-emerald-500/80">
+          Created by Rich Ruiz
+        </footer>
+      </div>
+    </main>
+  );
+}
+
+function TabButton({ active = false, onClick = () => {}, label = '' }) {
+  return (
+    <button
+      onClick={onClick}
+      className={`rounded-md px-3.5 py-1.5 text-sm font-medium transition ${
+        active
+          ? 'bg-emerald-500 text-black font-semibold'
+          : 'border border-zinc-800 bg-zinc-900 text-emerald-400 hover:bg-zinc-800'
+      }`}
+      type="button"
+    >
+      {label}
+    </button>
+  );
+}
+
+function PriorityBadge({ priority = 'medium' }) {
+  const styles = {
+    high: 'border-red-900/80 bg-red-950/60 text-red-300',
+    medium: 'border-amber-900/80 bg-amber-950/60 text-amber-300',
+    low: 'border-zinc-700 bg-zinc-800 text-zinc-300',
+  };
+  return (
+    <span
+      className={`rounded border px-2 py-0.5 text-xs ${
+        styles[priority] || styles.medium
+      }`}
+    >
+      {capitalize(priority)}
+    </span>
+  );
+}
+
+function ProgressRing({ percent = 0, done = 0, total = 0 }) {
+  const radius = 38;
+  const stroke = 6;
+  const normalizedRadius = radius - stroke / 2;
+  const circumference = normalizedRadius * 2 * Math.PI;
+  const strokeDashoffset = circumference - (percent / 100) * circumference;
+
+  return (
+    <div className="relative flex items-center justify-center">
+      <svg height={radius * 2} width={radius * 2} className="shrink-0">
+        <circle
+          stroke="#18181b"
+          fill="transparent"
+          strokeWidth={stroke}
+          r={normalizedRadius}
+          cx={radius}
+          cy={radius}
+        />
+        <circle
+          stroke="#10b981"
+          fill="transparent"
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          strokeDasharray={`${circumference} ${circumference}`}
+          style={{ strokeDashoffset }}
+          r={normalizedRadius}
+          cx={radius}
+          cy={radius}
+          transform={`rotate(-90 ${radius} ${radius})`}
+        />
+      </svg>
+      <div className="absolute flex flex-col items-center justify-center text-center">
+        <span className="text-sm font-bold text-emerald-400">{percent}%</span>
+        <span className="text-[10px] text-emerald-500/80">
+          {done}/{total}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function toDateInputValue(d) {
+  const dt = new Date(d);
+  const yyyy = dt.getFullYear();
+  const mm = String(dt.getMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function addDays(date, days) {
+  const d = new Date(date);
+  d.setDate(d.getDate() + days);
+  return d;
+}
+
+function capitalize(s) {
+  if (!s) return '';
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+function formatDateTime(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  return d.toLocaleString();
+}
+
+export default LifeHQPage;
