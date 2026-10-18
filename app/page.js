@@ -776,7 +776,6 @@ const beyondTomorrowItems = normalizedItems
   </main>
 );
 }
-}
 
 function TabButton({ active = false, onClick = () => {}, label = '' }) {
   return (
