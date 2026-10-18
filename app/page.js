@@ -335,7 +335,7 @@ function LifeHQPage() {
 
   return (
     <main className="min-h-screen bg-black text-zinc-100">
-      <div className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6">
+      <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
         <header className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
           <div>
             <h1 className="text-3xl font-bold tracking-tight text-emerald-400">
@@ -405,382 +405,388 @@ function LifeHQPage() {
             )}
           </section>
         ) : (
-          <>
-            <section className="mb-5 rounded-xl border border-emerald-950 bg-zinc-950/90 p-5 shadow-[0_0_25px_rgba(16,185,129,0.05)]">
-              <div className="flex items-center gap-5">
-                <ProgressRing
-                  percent={progress}
-                  done={todayDoneCount}
-                  total={todayTotalCount}
-                />
-                <div>
-                  <p className="text-xs font-medium text-emerald-400">
-                    Daily Progress (Due Today)
-                  </p>
-                  <p className="mt-0.5 text-lg font-bold text-white">
-                    {todayDoneCount} done, {todayLeftCount} left
-                  </p>
+          /* Main Layout: 2 Columns on Desktop (Left: Tasks, Right: Custom Lists), Stacked on Mobile */
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+            {/* Left Main Column (Takes 2 columns on wide screens) */}
+            <div className="lg:col-span-2 space-y-6">
+              <section className="rounded-xl border border-emerald-950 bg-zinc-950/90 p-5 shadow-[0_0_25px_rgba(16,185,129,0.05)]">
+                <div className="flex items-center gap-5">
+                  <ProgressRing
+                    percent={progress}
+                    done={todayDoneCount}
+                    total={todayTotalCount}
+                  />
+                  <div>
+                    <p className="text-xs font-medium text-emerald-400">
+                      Daily Progress (Due Today)
+                    </p>
+                    <p className="mt-0.5 text-lg font-bold text-white">
+                      {todayDoneCount} done, {todayLeftCount} left
+                    </p>
+                  </div>
+                </div>
+              </section>
+
+              <section className="rounded-xl border border-emerald-950 bg-zinc-950/90 p-3.5">
+                <form
+                  onSubmit={addItem}
+                  className="grid grid-cols-1 gap-2.5 sm:grid-cols-12"
+                >
+                  <input
+                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white placeholder-zinc-500 outline-none focus:border-emerald-500 sm:col-span-4"
+                    placeholder="Add a task..."
+                    value={form.title}
+                    onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+                    required
+                  />
+                  <select
+                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500 sm:col-span-3"
+                    value={form.category}
+                    onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
+                  >
+                    {availableCategories.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500 sm:col-span-2"
+                    value={form.priority}
+                    onChange={(e) => setForm((f) => ({ ...f, priority: e.target.value }))}
+                  >
+                    <option value="low">Low</option>
+                    <option value="medium">Medium</option>
+                    <option value="high">High</option>
+                  </select>
+                  <input
+                    type="datetime-local"
+                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500 sm:col-span-2"
+                    value={form.due_date}
+                    onChange={(e) => setForm((f) => ({ ...f, due_date: e.target.value }))}
+                  />
+                  <button
+                    disabled={saving}
+                    className="rounded-md bg-emerald-500 px-4 py-2 text-sm font-semibold text-black transition hover:bg-emerald-400 disabled:opacity-50 sm:col-span-1"
+                    type="submit"
+                  >
+                    {saving ? '...' : 'Add'}
+                  </button>
+                </form>
+              </section>
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap gap-2">
+                  <TabButton
+                    active={activeTab === 'today'}
+                    onClick={() => setActiveTab('today')}
+                    label="Due Today"
+                  />
+                  <TabButton
+                    active={activeTab === 'tomorrow'}
+                    onClick={() => setActiveTab('tomorrow')}
+                    label="Due Tomorrow"
+                  />
+                  <TabButton
+                    active={activeTab === 'beyond'}
+                    onClick={() => setActiveTab('beyond')}
+                    label="Beyond Tomorrow"
+                  />
+                </div>
+
+                <div className="flex items-center gap-2 text-sm">
+                  <span className="text-emerald-500">Filter:</span>
+                  <select
+                    value={categoryFilter}
+                    onChange={(e) => setCategoryFilter(e.target.value)}
+                    className="rounded-md border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-sm text-zinc-200 outline-none focus:border-emerald-500"
+                  >
+                    <option value="All Categories">All Categories</option>
+                    {availableCategories.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
-            </section>
 
-            <section className="mb-5 rounded-xl border border-emerald-950 bg-zinc-950/90 p-3.5">
-              <form
-                onSubmit={addItem}
-                className="grid grid-cols-1 gap-2.5 sm:grid-cols-12"
-              >
-                <input
-                  className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white placeholder-zinc-500 outline-none focus:border-emerald-500 sm:col-span-4"
-                  placeholder="Add a task..."
-                  value={form.title}
-                  onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
-                  required
-                />
-                <select
-                  className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500 sm:col-span-3"
-                  value={form.category}
-                  onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
-                >
-                  {availableCategories.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500 sm:col-span-2"
-                  value={form.priority}
-                  onChange={(e) => setForm((f) => ({ ...f, priority: e.target.value }))}
-                >
-                  <option value="low">Low</option>
-                  <option value="medium">Medium</option>
-                  <option value="high">High</option>
-                </select>
-                <input
-                  type="datetime-local"
-                  className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500 sm:col-span-2"
-                  value={form.due_date}
-                  onChange={(e) => setForm((f) => ({ ...f, due_date: e.target.value }))}
-                />
-                <button
-                  disabled={saving}
-                  className="rounded-md bg-emerald-500 px-4 py-2 text-sm font-semibold text-black transition hover:bg-emerald-400 disabled:opacity-50 sm:col-span-1"
-                  type="submit"
-                >
-                  {saving ? '...' : 'Add'}
-                </button>
-              </form>
-            </section>
+              <section className="rounded-xl border border-emerald-950 bg-zinc-950/90">
+                <div className="border-b border-emerald-950/80 px-4 py-3">
+                  <h2 className="text-sm font-semibold text-emerald-400">Open Tasks</h2>
+                </div>
 
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap gap-2">
-                <TabButton
-                  active={activeTab === 'today'}
-                  onClick={() => setActiveTab('today')}
-                  label="Due Today"
-                />
-                <TabButton
-                  active={activeTab === 'tomorrow'}
-                  onClick={() => setActiveTab('tomorrow')}
-                  label="Due Tomorrow"
-                />
-                <TabButton
-                  active={activeTab === 'beyond'}
-                  onClick={() => setActiveTab('beyond')}
-                  label="Beyond Tomorrow"
-                />
-              </div>
+                {loading ? (
+                  <p className="p-4 text-sm text-zinc-400">Loading tasks...</p>
+                ) : visibleItems.length === 0 ? (
+                  <p className="p-4 text-sm text-zinc-400">No open tasks in this view.</p>
+                ) : (
+                  <div className="divide-y divide-emerald-950/60">
+                    {visibleItems.map((item) => {
+                      const isOverdue = item.status === 'overdue';
 
-              <div className="flex items-center gap-2 text-sm">
-                <span className="text-emerald-500">Filter:</span>
-                <select
-                  value={categoryFilter}
-                  onChange={(e) => setCategoryFilter(e.target.value)}
-                  className="rounded-md border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-sm text-zinc-200 outline-none focus:border-emerald-500"
-                >
-                  <option value="All Categories">All Categories</option>
-                  {availableCategories.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <section className="mb-6 rounded-xl border border-emerald-950 bg-zinc-950/90">
-              <div className="border-b border-emerald-950/80 px-4 py-3">
-                <h2 className="text-sm font-semibold text-emerald-400">Open Tasks</h2>
-              </div>
-
-              {loading ? (
-                <p className="p-4 text-sm text-zinc-400">Loading tasks...</p>
-              ) : visibleItems.length === 0 ? (
-                <p className="p-4 text-sm text-zinc-400">No open tasks in this view.</p>
-              ) : (
-                <div className="divide-y divide-emerald-950/60">
-                  {visibleItems.map((item) => {
-                    const isOverdue = item.status === 'overdue';
-
-                    return (
-                      <div key={item.id} className="p-4">
-                        {editingId === item.id ? (
-                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-5">
-                            <input
-                              className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm sm:col-span-2"
-                              value={editForm.title}
-                              onChange={(e) =>
-                                setEditForm((f) => ({ ...f, title: e.target.value }))
-                              }
-                            />
-                            <select
-                              className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm"
-                              value={editForm.category}
-                              onChange={(e) =>
-                                setEditForm((f) => ({ ...f, category: e.target.value }))
-                              }
-                            >
-                              {availableCategories.map((cat) => (
-                                <option key={cat} value={cat}>
-                                  {cat}
-                                </option>
-                              ))}
-                            </select>
-                            <select
-                              className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm"
-                              value={editForm.priority}
-                              onChange={(e) =>
-                                setEditForm((f) => ({ ...f, priority: e.target.value }))
-                              }
-                            >
-                              <option value="low">Low</option>
-                              <option value="medium">Medium</option>
-                              <option value="high">High</option>
-                            </select>
-                            <input
-                              type="datetime-local"
-                              className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm"
-                              value={editForm.due_date || ''}
-                              onChange={(e) =>
-                                setEditForm((f) => ({ ...f, due_date: e.target.value }))
-                              }
-                            />
-                            <div className="flex gap-2 sm:col-span-5">
-                              <button
-                                onClick={() => saveEdit(item.id)}
-                                className="rounded bg-emerald-500 px-3 py-1 text-xs font-semibold text-black hover:bg-emerald-400"
-                              >
-                                Save
-                              </button>
-                              <button
-                                onClick={() => setEditingId(null)}
-                                className="rounded bg-zinc-800 px-3 py-1 text-xs text-zinc-200 hover:bg-zinc-700"
-                              >
-                                Cancel
-                              </button>
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="flex items-start justify-between gap-4">
-                            <div className="flex items-start gap-3">
+                      return (
+                        <div key={item.id} className="p-4">
+                          {editingId === item.id ? (
+                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-5">
                               <input
-                                type="checkbox"
-                                checked={item.status === 'completed'}
-                                onChange={() => toggleCompleted(item)}
-                                className="mt-1 h-4 w-4 cursor-pointer rounded border-zinc-700 accent-emerald-500"
+                                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm sm:col-span-2"
+                                value={editForm.title}
+                                onChange={(e) =>
+                                  setEditForm((f) => ({ ...f, title: e.target.value }))
+                                }
                               />
-                              <div>
-                                <p className="font-medium text-zinc-100">{item.title}</p>
-                                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                                  <span className="rounded border border-emerald-800/80 bg-emerald-950/60 px-2 py-0.5 text-xs text-emerald-300">
-                                    {item.category || 'Personal'}
-                                  </span>
-                                  <PriorityBadge priority={item.priority} />
-                                  <span
-                                    className={`rounded border px-2 py-0.5 text-xs ${
-                                      isOverdue
-                                        ? 'border-red-800 bg-red-950/60 text-red-300'
-                                        : 'border-zinc-800 bg-zinc-900 text-zinc-300'
-                                    }`}
-                                  >
-                                    Due: {item.due_date ? item.due_date.replace('T', ' ') : 'No date'}
-                                  </span>
-                                </div>
+                              <select
+                                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm"
+                                value={editForm.category}
+                                onChange={(e) =>
+                                  setEditForm((f) => ({ ...f, category: e.target.value }))
+                                }
+                              >
+                                {availableCategories.map((cat) => (
+                                  <option key={cat} value={cat}>
+                                    {cat}
+                                  </option>
+                                ))}
+                              </select>
+                              <select
+                                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm"
+                                value={editForm.priority}
+                                onChange={(e) =>
+                                  setEditForm((f) => ({ ...f, priority: e.target.value }))
+                                }
+                              >
+                                <option value="low">Low</option>
+                                <option value="medium">Medium</option>
+                                <option value="high">High</option>
+                              </select>
+                              <input
+                                type="datetime-local"
+                                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm"
+                                value={editForm.due_date || ''}
+                                onChange={(e) =>
+                                  setEditForm((f) => ({ ...f, due_date: e.target.value }))
+                                }
+                              />
+                              <div className="flex gap-2 sm:col-span-5">
+                                <button
+                                  onClick={() => saveEdit(item.id)}
+                                  className="rounded bg-emerald-500 px-3 py-1 text-xs font-semibold text-black hover:bg-emerald-400"
+                                >
+                                  Save
+                                </button>
+                                <button
+                                  onClick={() => setEditingId(null)}
+                                  className="rounded bg-zinc-800 px-3 py-1 text-xs text-zinc-200 hover:bg-zinc-700"
+                                >
+                                  Cancel
+                                </button>
                               </div>
                             </div>
+                          ) : (
+                            <div className="flex items-start justify-between gap-4">
+                              <div className="flex items-start gap-3">
+                                <input
+                                  type="checkbox"
+                                  checked={item.status === 'completed'}
+                                  onChange={() => toggleCompleted(item)}
+                                  className="mt-1 h-4 w-4 cursor-pointer rounded border-zinc-700 accent-emerald-500"
+                                />
+                                <div>
+                                  <p className="font-medium text-zinc-100">{item.title}</p>
+                                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                                    <span className="rounded border border-emerald-800/80 bg-emerald-950/60 px-2 py-0.5 text-xs text-emerald-300">
+                                      {item.category || 'Personal'}
+                                    </span>
+                                    <PriorityBadge priority={item.priority} />
+                                    <span
+                                      className={`rounded border px-2 py-0.5 text-xs ${
+                                        isOverdue
+                                          ? 'border-red-800 bg-red-950/60 text-red-300'
+                                          : 'border-zinc-800 bg-zinc-900 text-zinc-300'
+                                      }`}
+                                    >
+                                      Due: {item.due_date ? item.due_date.replace('T', ' ') : 'No date'}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
 
-                            <div className="flex shrink-0 gap-1.5">
-                              <button
-                                onClick={() => startEdit(item)}
-                                className="rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-300 hover:bg-zinc-800"
-                              >
-                                Edit
-                              </button>
-                              <button
-                                onClick={() => deleteItem(item.id)}
-                                className="rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-300 hover:border-red-800 hover:bg-red-950/50 hover:text-red-200"
-                              >
-                                Delete
-                              </button>
+                              <div className="flex shrink-0 gap-1.5">
+                                <button
+                                  onClick={() => startEdit(item)}
+                                  className="rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-300 hover:bg-zinc-800"
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  onClick={() => deleteItem(item.id)}
+                                  className="rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-300 hover:border-red-800 hover:bg-red-950/50 hover:text-red-200"
+                                >
+                                  Delete
+                                </button>
+                              </div>
                             </div>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-
-            <section className="mb-6 rounded-xl border border-purple-900/70 bg-purple-950/15">
-              <div className="border-b border-purple-900/50 px-4 py-3">
-                <h2 className="text-sm font-semibold text-purple-200">Completed Today</h2>
-              </div>
-              <div className="p-4">
-                {completedTodayItems.length === 0 ? (
-                  <p className="text-sm text-zinc-400">No completed tasks yet.</p>
-                ) : (
-                  <div className="space-y-2">
-                    {completedTodayItems.map((item) => (
-                      <div
-                        key={item.id}
-                        className="flex items-center justify-between rounded-lg border border-purple-900/40 bg-purple-950/20 px-3 py-2"
-                      >
-                        <div className="flex items-center gap-3">
-                          <input
-                            type="checkbox"
-                            checked
-                            onChange={() => toggleCompleted(item)}
-                            className="h-4 w-4 cursor-pointer accent-purple-500"
-                          />
-                          <span className="text-sm text-purple-200 line-through">
-                            {item.title}
-                          </span>
+                          )}
                         </div>
-                        <span className="text-xs text-purple-300/70">
-                          {item.category || 'Personal'}
-                        </span>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
-              </div>
-            </section>
-          </>
-        )}
+              </section>
 
-        {/* Custom Side Lists Section */}
-        <section className="mb-6 rounded-xl border border-emerald-950 bg-zinc-950/90 p-5">
-          <h2 className="mb-4 text-base font-semibold text-emerald-400">Custom Lists (Scratchpads)</h2>
-          
-          <div className="mb-4 flex gap-2">
-            <input
-              className="rounded-md border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-sm text-white placeholder-zinc-500 outline-none focus:border-emerald-500 flex-1"
-              placeholder="New list title (e.g., Grocery List)..."
-              value={newListTitle}
-              onChange={(e) => setNewListTitle(e.target.value)}
-            />
-            <button
-              onClick={() => {
-                if (!newListTitle.trim()) return;
-                setCustomLists([
-                  ...customLists,
-                  { id: Date.now().toString(), title: newListTitle.trim(), items: [] },
-                ]);
-                setNewListTitle('');
-              }}
-              className="rounded-md bg-emerald-500 px-4 py-1.5 text-sm font-semibold text-black hover:bg-emerald-400"
-            >
-              Add List
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {customLists.map((list) => (
-              <div key={list.id} className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-4">
-                <div className="mb-3 flex items-center justify-between">
-                  <h3 className="font-semibold text-emerald-300">{list.title}</h3>
-                  <button
-                    onClick={() => {
-                      setCustomLists(customLists.filter((l) => l.id !== list.id));
-                    }}
-                    className="text-xs text-zinc-500 hover:text-red-400"
-                  >
-                    Delete List
-                  </button>
+              <section className="rounded-xl border border-purple-900/70 bg-purple-950/15">
+                <div className="border-b border-purple-900/50 px-4 py-3">
+                  <h2 className="text-sm font-semibold text-purple-200">Completed Today</h2>
                 </div>
-
-                <div className="mb-3 space-y-2">
-                  {list.items.length === 0 ? (
-                    <p className="text-xs text-zinc-500">No items yet.</p>
+                <div className="p-4">
+                  {completedTodayItems.length === 0 ? (
+                    <p className="text-sm text-zinc-400">No completed tasks yet.</p>
                   ) : (
-                    list.items.map((itemText, idx) => (
-                      <div key={idx} className="flex items-center justify-between text-sm text-zinc-200">
-                        <span>• {itemText}</span>
-                        <button
-                          onClick={() => {
-                            const updatedItems = list.items.filter((_, i) => i !== idx);
-                            setCustomLists(
-                              customLists.map((l) => (l.id === list.id ? { ...l, items: updatedItems } : l))
-                            );
-                          }}
-                          className="text-xs text-zinc-600 hover:text-red-400"
+                    <div className="space-y-2">
+                      {completedTodayItems.map((item) => (
+                        <div
+                          key={item.id}
+                          className="flex items-center justify-between rounded-lg border border-purple-900/40 bg-purple-950/20 px-3 py-2"
                         >
-                          ✕
-                        </button>
-                      </div>
-                    ))
+                          <div className="flex items-center gap-3">
+                            <input
+                              type="checkbox"
+                              checked
+                              onChange={() => toggleCompleted(item)}
+                              className="h-4 w-4 cursor-pointer accent-purple-500"
+                            />
+                            <span className="text-sm text-purple-200 line-through">
+                              {item.title}
+                            </span>
+                          </div>
+                          <span className="text-xs text-purple-300/70">
+                            {item.category || 'Personal'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
                   )}
                 </div>
+              </section>
+            </div>
 
-                <div className="flex gap-2">
+            {/* Right Side Column (Custom Lists / Scratchpads) */}
+            <div className="space-y-6">
+              <section className="rounded-xl border border-emerald-950 bg-zinc-950/90 p-5 sticky top-6">
+                <h2 className="mb-4 text-base font-semibold text-emerald-400">Custom Lists</h2>
+                
+                <div className="mb-4 flex gap-2">
                   <input
-                    className="rounded border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-xs text-white placeholder-zinc-600 outline-none focus:border-emerald-500 flex-1"
-                    placeholder="Add item..."
-                    value={newItemText[list.id] || ''}
-                    onChange={(e) =>
-                      setNewItemText({ ...newItemText, [list.id]: e.target.value })
-                    }
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && newItemText[list.id]?.trim()) {
-                        const val = newItemText[list.id].trim();
-                        setCustomLists(
-                          customLists.map((l) =>
-                            l.id === list.id ? { ...l, items: [...l.items, val] } : l
-                          )
-                        );
-                        setNewItemText({ ...newItemText, [list.id]: '' });
-                      }
-                    }}
+                    className="rounded-md border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-sm text-white placeholder-zinc-500 outline-none focus:border-emerald-500 flex-1"
+                    placeholder="New list title..."
+                    value={newListTitle}
+                    onChange={(e) => setNewListTitle(e.target.value)}
                   />
                   <button
                     onClick={() => {
-                      const val = newItemText[list.id]?.trim();
-                      if (!val) return;
-                      setCustomLists(
-                        customLists.map((l) =>
-                          l.id === list.id ? { ...l, items: [...l.items, val] } : l
-                        )
-                      );
-                      setNewItemText({ ...newItemText, [list.id]: '' });
+                      if (!newListTitle.trim()) return;
+                      setCustomLists([
+                        ...customLists,
+                        { id: Date.now().toString(), title: newListTitle.trim(), items: [] },
+                      ]);
+                      setNewListTitle('');
                     }}
-                    className="rounded bg-zinc-800 px-3 py-1 text-xs text-emerald-400 hover:bg-zinc-700"
+                    className="rounded-md bg-emerald-500 px-3.5 py-1.5 text-sm font-semibold text-black hover:bg-emerald-400"
                   >
                     Add
                   </button>
                 </div>
-              </div>
-            ))}
+
+                <div className="space-y-4">
+                  {customLists.map((list) => (
+                    <div key={list.id} className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-4">
+                      <div className="mb-3 flex items-center justify-between">
+                        <h3 className="font-semibold text-emerald-300">{list.title}</h3>
+                        <button
+                          onClick={() => {
+                            setCustomLists(customLists.filter((l) => l.id !== list.id));
+                          }}
+                          className="text-xs text-zinc-500 hover:text-red-400"
+                        >
+                          Delete
+                        </button>
+                      </div>
+
+                      <div className="mb-3 space-y-2">
+                        {list.items.length === 0 ? (
+                          <p className="text-xs text-zinc-500">No items yet.</p>
+                        ) : (
+                          list.items.map((itemText, idx) => (
+                            <div key={idx} className="flex items-center justify-between text-sm text-zinc-200">
+                              <span>• {itemText}</span>
+                              <button
+                                onClick={() => {
+                                  const updatedItems = list.items.filter((_, i) => i !== idx);
+                                  setCustomLists(
+                                    customLists.map((l) => (l.id === list.id ? { ...l, items: updatedItems } : l))
+                                  );
+                                }}
+                                className="text-xs text-zinc-600 hover:text-red-400"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          ))
+                        )}
+                      </div>
+
+                      <div className="flex gap-2">
+                        <input
+                          className="rounded border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-xs text-white placeholder-zinc-600 outline-none focus:border-emerald-500 flex-1"
+                          placeholder="Add item..."
+                          value={newItemText[list.id] || ''}
+                          onChange={(e) =>
+                            setNewItemText({ ...newItemText, [list.id]: e.target.value })
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && newItemText[list.id]?.trim()) {
+                              const val = newItemText[list.id].trim();
+                              setCustomLists(
+                                customLists.map((l) =>
+                                  l.id === list.id ? { ...l, items: [...l.items, val] } : l
+                                )
+                              );
+                              setNewItemText({ ...newItemText, [list.id]: '' });
+                            }
+                          }}
+                        />
+                        <button
+                          onClick={() => {
+                            const val = newItemText[list.id]?.trim();
+                            if (!val) return;
+                            setCustomLists(
+                              customLists.map((l) =>
+                                l.id === list.id ? { ...l, items: [...l.items, val] } : l
+                              )
+                            );
+                            setNewItemText({ ...newItemText, [list.id]: '' });
+                          }}
+                          className="rounded bg-zinc-800 px-3 py-1 text-xs text-emerald-400 hover:bg-zinc-700"
+                        >
+                          Add
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            </div>
           </div>
-        </section>
+        )}
 
         {error ? (
-          <div className="mb-4 rounded-lg border border-red-800 bg-red-950/40 p-3 text-sm text-red-200">
+          <div className="mt-6 rounded-lg border border-red-800 bg-red-950/40 p-3 text-sm text-red-200">
             {error}
           </div>
         ) : null}
 
-        <footer className="border-t border-zinc-900 pt-4 text-center text-xs text-emerald-500/80">
+        <footer className="mt-8 border-t border-zinc-900 pt-4 text-center text-xs text-emerald-500/80">
           Created by Rich Ruiz
         </footer>
       </div>
