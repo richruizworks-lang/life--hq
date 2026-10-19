@@ -45,7 +45,6 @@ function LifeHQPage() {
     title: '',
     details: '',
     category: 'Personal',
-    priority: 'medium',
     due_date: '',
     recurrence: 'none',
     custom_days: 3,
@@ -57,13 +56,12 @@ function LifeHQPage() {
     title: '',
     details: '',
     category: 'Personal',
-    priority: 'medium',
     due_date: '',
     recurrence: 'none',
     custom_days: 3,
   });
 
-  // Custom Side Lists UI State (Synced via Supabase category column)
+  // Custom Side Lists UI State (Synced via Supabase category JSON)
   const [activeListId, setActiveListId] = useState(null);
   const [newListTitle, setNewListTitle] = useState('');
   const [newListType, setNewListType] = useState('one-time'); // 'one-time' | 'recurring'
@@ -128,7 +126,6 @@ function LifeHQPage() {
         // Ignore if RPC doesn't exist
       }
 
-      // Safe query without 'description' column to prevent column missing errors
       const data = await supabaseRequest(
         '/rest/v1/tasks?select=id,title,category,priority,due_date,entry_type,status,created_at,completed_at&order=due_date.asc.nullslast,created_at.desc'
       );
@@ -201,13 +198,15 @@ function LifeHQPage() {
   const normalizedItems = useMemo(
     () =>
       items.map((i) => {
-        const meta = decodeTaskMeta(i.entry_type);
+        const parsed = parseTitleAndDetails(i.title);
+        const rec = decodeRecurrence(i.entry_type);
         return {
           ...i,
+          cleanTitle: parsed.title,
+          details: parsed.details,
           status: deriveStatus(i),
-          details: meta.details,
-          recurrenceType: meta.type,
-          recurrenceDays: meta.days,
+          recurrenceType: rec.type,
+          recurrenceDays: rec.days,
         };
       }),
     [items, todayStr]
@@ -303,22 +302,21 @@ function LifeHQPage() {
       setSaving(true);
       setError('');
 
-      const encodedMeta = encodeTaskMeta(
-        form.recurrence,
-        form.custom_days,
-        form.details
-      );
+      const fullTitle = form.details.trim()
+        ? `${form.title.trim()} — ${form.details.trim()}`
+        : form.title.trim();
 
+      const encodedRec = encodeRecurrence(form.recurrence, form.custom_days);
       const safeDueDate = form.due_date || (todayStr ? `${todayStr}T09:00` : new Date().toISOString());
 
       await supabaseRequest('/rest/v1/tasks', {
         method: 'POST',
         body: JSON.stringify([
           {
-            title: form.title.trim(),
+            title: fullTitle,
             category: form.category || 'Personal',
             due_date: safeDueDate,
-            entry_type: encodedMeta,
+            entry_type: encodedRec,
             completed_at: null,
             status: 'open',
           },
@@ -341,16 +339,16 @@ function LifeHQPage() {
   }
 
   function startEdit(item) {
-    const parsed = decodeTaskMeta(item.entry_type);
+    const parsed = parseTitleAndDetails(item.title);
+    const rec = decodeRecurrence(item.entry_type);
     setEditingId(item.id);
     setEditForm({
-      title: item.title || '',
-      details: parsed.details || '',
+      title: parsed.title,
+      details: parsed.details,
       category: item.category && !item.category.startsWith('{') ? item.category : 'Personal',
-      priority: (item.priority || 'medium').toLowerCase(),
       due_date: item.due_date || '',
-      recurrence: parsed.type,
-      custom_days: parsed.days,
+      recurrence: rec.type,
+      custom_days: rec.days,
     });
   }
 
@@ -359,21 +357,20 @@ function LifeHQPage() {
       setSaving(true);
       setError('');
 
-      const encodedMeta = encodeTaskMeta(
-        editForm.recurrence,
-        editForm.custom_days,
-        editForm.details
-      );
+      const fullTitle = editForm.details.trim()
+        ? `${editForm.title.trim()} — ${editForm.details.trim()}`
+        : editForm.title.trim();
 
+      const encodedRec = encodeRecurrence(editForm.recurrence, editForm.custom_days);
       const safeDueDate = editForm.due_date || (todayStr ? `${todayStr}T09:00` : new Date().toISOString());
 
       await supabaseRequest(`/rest/v1/tasks?id=eq.${id}`, {
         method: 'PATCH',
         body: JSON.stringify({
-          title: editForm.title.trim(),
+          title: fullTitle,
           category: editForm.category || null,
           due_date: safeDueDate,
-          entry_type: encodedMeta,
+          entry_type: encodedRec,
         }),
       });
 
@@ -401,18 +398,22 @@ function LifeHQPage() {
       });
 
       if (isCompleting) {
-        const parsed = decodeTaskMeta(item.entry_type);
-        if (parsed.type !== 'none') {
+        const rec = decodeRecurrence(item.entry_type);
+        if (rec.type !== 'none') {
           const nextDueDate = calculateNextDueDate(
             item.due_date || todayStr + 'T09:00',
-            parsed.type,
-            parsed.days
+            rec.type,
+            rec.days
           );
+          // For recurring tasks, keep the clean title without notes for the next cycle
+          const cleanBaseTitle = parseTitleAndDetails(item.title).title;
+          const fullNextTitle = item.details ? `${cleanBaseTitle} — ${item.details}` : cleanBaseTitle;
+
           await supabaseRequest('/rest/v1/tasks', {
             method: 'POST',
             body: JSON.stringify([
               {
-                title: item.title,
+                title: fullNextTitle,
                 category: item.category || 'Personal',
                 due_date: nextDueDate,
                 entry_type: item.entry_type,
@@ -503,9 +504,9 @@ function LifeHQPage() {
         body: JSON.stringify([
           {
             title: newListTitle.trim(),
+            entry_type: 'task',
             category: JSON.stringify(payload),
             due_date: safeDueDate,
-            entry_type: 'task',
             completed_at: null,
             status: 'open',
           },
@@ -625,7 +626,7 @@ function LifeHQPage() {
                     className="flex items-center justify-between rounded-lg border border-purple-900/40 bg-zinc-950/80 p-3"
                   >
                     <div>
-                      <p className="font-medium text-zinc-200 line-through">{item.title}</p>
+                      <p className="font-medium text-zinc-200 line-through">{item.cleanTitle}</p>
                       {item.details && (
                         <p className="mt-1 whitespace-pre-wrap text-xs text-zinc-400">
                           {item.details}
@@ -919,7 +920,7 @@ function LifeHQPage() {
                                   className="mt-1 h-4 w-4 cursor-pointer rounded border-zinc-700 accent-emerald-500"
                                 />
                                 <div>
-                                  <p className="font-medium text-zinc-100">{item.title}</p>
+                                  <p className="font-medium text-zinc-100">{item.cleanTitle}</p>
 
                                   {/* Render Task Details / Notes if present */}
                                   {item.details && (
@@ -997,7 +998,7 @@ function LifeHQPage() {
                             />
                             <div>
                               <span className="text-sm text-purple-200 line-through">
-                                {item.title}
+                                {item.cleanTitle}
                               </span>
                               {item.details && (
                                 <p className="mt-0.5 text-xs text-purple-300/60">
@@ -1280,42 +1281,33 @@ function ProgressRing({ percent = 0, done = 0, total = 0 }) {
   );
 }
 
-function encodeTaskMeta(recurrenceType, customDays, detailsText) {
-  const cleanDetails = (detailsText || '').trim();
-  const rec = recurrenceType || 'none';
-  const days = Number(customDays) || 3;
-
-  if (!cleanDetails && rec === 'none') return 'task';
-
-  return JSON.stringify({
-    _meta: true,
-    r: rec,
-    d: days,
-    n: cleanDetails,
-  });
+function parseTitleAndDetails(rawTitle) {
+  if (!rawTitle) return { title: '', details: '' };
+  const parts = rawTitle.split(' — ');
+  if (parts.length > 1) {
+    return {
+      title: parts[0].trim(),
+      details: parts.slice(1).join(' — ').trim(),
+    };
+  }
+  return { title: rawTitle.trim(), details: '' };
 }
 
-function decodeTaskMeta(entryType) {
-  if (!entryType || entryType === 'task') {
-    return { type: 'none', days: 3, details: '' };
-  }
+function encodeRecurrence(type, customDays) {
+  if (!type || type === 'none') return 'task';
+  if (type === 'custom') return `recur:custom:${Number(customDays) || 3}`;
+  return `recur:${type}`;
+}
 
-  if (entryType.startsWith('{')) {
-    try {
-      const obj = JSON.parse(entryType);
-      if (obj && obj._meta) {
-        return {
-          type: obj.r || 'none',
-          days: Number(obj.d) || 3,
-          details: obj.n || '',
-        };
-      }
-    } catch {
-      // Fallback
-    }
+function decodeRecurrence(entryType) {
+  if (!entryType || !entryType.startsWith('recur:')) {
+    return { type: 'none', days: 3 };
   }
-
-  return { type: 'none', days: 3, details: '' };
+  const parts = entryType.split(':');
+  if (parts[1] === 'custom') {
+    return { type: 'custom', days: Number(parts[2]) || 3 };
+  }
+  return { type: parts[1] || 'none', days: 3 };
 }
 
 function formatRecurrenceLabel(type, days) {
