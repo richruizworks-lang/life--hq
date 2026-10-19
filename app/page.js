@@ -129,7 +129,7 @@ function LifeHQPage() {
       }
 
       const data = await supabaseRequest(
-        '/rest/v1/tasks?select=id,title,category,priority,due_date,entry_type,status,created_at,completed_at&order=due_date.asc.nullslast,created_at.desc'
+        '/rest/v1/tasks?select=id,title,category,priority,due_date,entry_type,description,status,created_at,completed_at&order=due_date.asc.nullslast,created_at.desc'
       );
 
       setRawItems(Array.isArray(data) ? data : []);
@@ -200,7 +200,7 @@ function LifeHQPage() {
   const normalizedItems = useMemo(
     () =>
       items.map((i) => {
-        const meta = decodeTaskMeta(i.entry_type);
+        const meta = decodeTaskMeta(i.description);
         return {
           ...i,
           status: deriveStatus(i),
@@ -310,7 +310,7 @@ function LifeHQPage() {
 
       const safeDueDate = form.due_date || (todayStr ? `${todayStr}T09:00` : new Date().toISOString());
 
-      // We explicitly omit 'priority' to let Supabase use its default column value without check constraint issues
+      // entry_type is hardcoded to 'task' to satisfy check constraints, metadata goes to description
       await supabaseRequest('/rest/v1/tasks', {
         method: 'POST',
         body: JSON.stringify([
@@ -318,7 +318,8 @@ function LifeHQPage() {
             title: form.title.trim(),
             category: form.category || 'Personal',
             due_date: safeDueDate,
-            entry_type: encodedMeta,
+            entry_type: 'task',
+            description: encodedMeta,
             completed_at: null,
             status: 'open',
           },
@@ -341,7 +342,7 @@ function LifeHQPage() {
   }
 
   function startEdit(item) {
-    const parsed = decodeTaskMeta(item.entry_type);
+    const parsed = decodeTaskMeta(item.description);
     setEditingId(item.id);
     setEditForm({
       title: item.title || '',
@@ -373,7 +374,8 @@ function LifeHQPage() {
           title: editForm.title.trim(),
           category: editForm.category || null,
           due_date: safeDueDate,
-          entry_type: encodedMeta,
+          entry_type: 'task',
+          description: encodedMeta,
         }),
       });
 
@@ -401,7 +403,7 @@ function LifeHQPage() {
       });
 
       if (isCompleting) {
-        const parsed = decodeTaskMeta(item.entry_type);
+        const parsed = decodeTaskMeta(item.description);
         if (parsed.type !== 'none') {
           const nextDueDate = calculateNextDueDate(
             item.due_date || todayStr + 'T09:00',
@@ -415,7 +417,8 @@ function LifeHQPage() {
                 title: item.title,
                 category: item.category || 'Personal',
                 due_date: nextDueDate,
-                entry_type: item.entry_type,
+                entry_type: 'task',
+                description: item.description,
                 completed_at: null,
                 status: 'open',
               },
@@ -515,11 +518,6 @@ function LifeHQPage() {
       setNewListTitle('');
       setNewListType('one-time');
       await loadItems();
-
-      if (Array.isArray(rawItems) && rawItems[0]?.id) {
-        // Automatically open the newly created list
-        setTimeout(() => loadItems(), 100);
-      }
     } catch (e) {
       setError(e.message || 'Failed to create custom list');
     } finally {
