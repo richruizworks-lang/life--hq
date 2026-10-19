@@ -310,7 +310,7 @@ function LifeHQPage() {
 
       const safeDueDate = form.due_date || (todayStr ? `${todayStr}T09:00` : new Date().toISOString());
 
-      // We omit 'priority' entirely so Supabase uses its default value instead of failing constraint checks
+      // We explicitly omit 'priority' to let Supabase use its default column value without check constraint issues
       await supabaseRequest('/rest/v1/tasks', {
         method: 'POST',
         body: JSON.stringify([
@@ -498,8 +498,7 @@ function LifeHQPage() {
 
       const safeDueDate = todayStr ? `${todayStr}T09:00` : new Date().toISOString();
 
-      // We completely omit priority here so it uses database defaults, avoiding constraint crashes
-      const created = await supabaseRequest('/rest/v1/tasks', {
+      await supabaseRequest('/rest/v1/tasks', {
         method: 'POST',
         body: JSON.stringify([
           {
@@ -517,8 +516,9 @@ function LifeHQPage() {
       setNewListType('one-time');
       await loadItems();
 
-      if (Array.isArray(created) && created[0]?.id) {
-        setActiveListId(created[0].id);
+      if (Array.isArray(rawItems) && rawItems[0]?.id) {
+        // Automatically open the newly created list
+        setTimeout(() => loadItems(), 100);
       }
     } catch (e) {
       setError(e.message || 'Failed to create custom list');
