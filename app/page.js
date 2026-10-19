@@ -45,6 +45,7 @@ function LifeHQPage() {
     title: '',
     details: '',
     category: 'Personal',
+    priority: 'medium',
     due_date: '',
     recurrence: 'none',
     custom_days: 3,
@@ -56,12 +57,13 @@ function LifeHQPage() {
     title: '',
     details: '',
     category: 'Personal',
+    priority: 'medium',
     due_date: '',
     recurrence: 'none',
     custom_days: 3,
   });
 
-  // Custom Side Lists UI State (Synced via Supabase category JSON)
+  // Custom Side Lists UI State (Synced via Supabase)
   const [activeListId, setActiveListId] = useState(null);
   const [newListTitle, setNewListTitle] = useState('');
   const [newListType, setNewListType] = useState('one-time'); // 'one-time' | 'recurring'
@@ -138,7 +140,7 @@ function LifeHQPage() {
     }
   }
 
-  // Separate regular Tasks from Custom Side Lists (identified by category containing JSON structure)
+  // Separate regular Tasks from Custom Side Lists stored in Supabase
   const items = useMemo(
     () =>
       rawItems.filter((i) => {
@@ -307,7 +309,9 @@ function LifeHQPage() {
         : form.title.trim();
 
       const encodedRec = encodeRecurrence(form.recurrence, form.custom_days);
-      const safeDueDate = form.due_date || (todayStr ? `${todayStr}T09:00` : new Date().toISOString());
+      const safeDueDate = form.due_date
+        ? (form.due_date.length === 16 ? `${form.due_date}:00` : form.due_date)
+        : (todayStr ? `${todayStr}T09:00:00` : new Date().toISOString());
 
       await supabaseRequest('/rest/v1/tasks', {
         method: 'POST',
@@ -346,7 +350,7 @@ function LifeHQPage() {
       title: parsed.title,
       details: parsed.details,
       category: item.category && !item.category.startsWith('{') ? item.category : 'Personal',
-      due_date: item.due_date || '',
+      due_date: item.due_date ? item.due_date.slice(0, 16) : '', // Safely formats for datetime-local input
       recurrence: rec.type,
       custom_days: rec.days,
     });
@@ -362,7 +366,9 @@ function LifeHQPage() {
         : editForm.title.trim();
 
       const encodedRec = encodeRecurrence(editForm.recurrence, editForm.custom_days);
-      const safeDueDate = editForm.due_date || (todayStr ? `${todayStr}T09:00` : new Date().toISOString());
+      const safeDueDate = editForm.due_date
+        ? (editForm.due_date.length === 16 ? `${editForm.due_date}:00` : editForm.due_date)
+        : (todayStr ? `${todayStr}T09:00:00` : new Date().toISOString());
 
       await supabaseRequest(`/rest/v1/tasks?id=eq.${id}`, {
         method: 'PATCH',
@@ -405,7 +411,6 @@ function LifeHQPage() {
             rec.type,
             rec.days
           );
-          // For recurring tasks, keep the clean title without notes for the next cycle
           const cleanBaseTitle = parseTitleAndDetails(item.title).title;
           const fullNextTitle = item.details ? `${cleanBaseTitle} — ${item.details}` : cleanBaseTitle;
 
@@ -497,7 +502,7 @@ function LifeHQPage() {
       setSaving(true);
       setError('');
 
-      const safeDueDate = todayStr ? `${todayStr}T09:00` : new Date().toISOString();
+      const safeDueDate = todayStr ? `${todayStr}T09:00:00` : new Date().toISOString();
 
       await supabaseRequest('/rest/v1/tasks', {
         method: 'POST',
