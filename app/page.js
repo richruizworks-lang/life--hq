@@ -21,33 +21,12 @@ const RECURRENCE_OPTIONS = [
   { value: 'custom', label: 'Custom (Every X Days)' },
 ];
 
-const DEFAULT_CUSTOM_LISTS = [
-  {
-    id: '1',
-    title: 'Groceries',
-    recurrence: 'none',
-    customDays: 7,
-    items: [
-      { text: 'BRKFST SSG PATTYS', checked: false },
-      { text: 'PAPER TOWELS', checked: false },
-      { text: 'GRACE SUSHI', checked: false },
-    ],
-  },
-  {
-    id: '2',
-    title: 'Wagner v Clemes Pre Trip',
-    recurrence: 'weekly',
-    customDays: 7,
-    items: [],
-  },
-];
-
 function LifeHQPage() {
   const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
   const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
   const hasSupabaseConfig = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 
-  const [items, setItems] = useState([]);
+  const [rawItems, setRawItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -82,16 +61,14 @@ function LifeHQPage() {
     custom_days: 3,
   });
 
-  // Custom Side Lists State (Folder / Selector Style + Recurrence + Checkboxes)
-  const [customLists, setCustomLists] = useState(DEFAULT_CUSTOM_LISTS);
-  const [listsLoaded, setListsLoaded] = useState(false);
+  // Custom Side Lists UI State (Synced via Supabase)
   const [activeListId, setActiveListId] = useState(null);
   const [newListTitle, setNewListTitle] = useState('');
   const [newListRecurrence, setNewListRecurrence] = useState('none');
   const [newListCustomDays, setNewListCustomDays] = useState(7);
   const [newItemText, setNewItemText] = useState('');
 
-  // Initialize Local Dates & Load Saved Side Lists on Mount
+  // Initialize Local Dates on Mount
   useEffect(() => {
     const now = new Date();
     const tStr = toDateInputValue(now);
@@ -99,44 +76,9 @@ function LifeHQPage() {
     setTodayStr(tStr);
     setTomorrowStr(tmStr);
     setForm((f) => ({ ...f, due_date: tStr + 'T09:00' }));
-
-    try {
-      const saved = localStorage.getItem('rich_lifehq_custom_lists_v1');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          // Upgrade any older string-only items to { text, checked } objects
-          const upgraded = parsed.map((list) => ({
-            ...list,
-            recurrence: list.recurrence || 'none',
-            customDays: list.customDays || 7,
-            items: Array.isArray(list.items)
-              ? list.items.map((it) =>
-                  typeof it === 'string' ? { text: it, checked: false } : it
-                )
-              : [],
-          }));
-          setCustomLists(upgraded);
-        }
-      }
-    } catch {
-      // Ignore localStorage errors
-    } finally {
-      setListsLoaded(true);
-    }
   }, []);
 
-  // Save Custom Side Lists to Browser Storage whenever they change
-  useEffect(() => {
-    if (!listsLoaded) return;
-    try {
-      localStorage.setItem('rich_lifehq_custom_lists_v1', JSON.stringify(customLists));
-    } catch {
-      // Ignore localStorage errors
-    }
-  }, [customLists, listsLoaded]);
-
-  // Load Tasks from Supabase
+  // Load Tasks & Custom Lists from Supabase
   useEffect(() => {
     loadItems();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -189,13 +131,51 @@ function LifeHQPage() {
         '/rest/v1/tasks?select=id,title,category,priority,due_date,entry_type,status,created_at,completed_at&order=due_date.asc.nullslast,created_at.desc'
       );
 
-      setItems(Array.isArray(data) ? data : []);
+      setRawItems(Array.isArray(data) ? data : []);
     } catch (e) {
       setError(e.message || 'Failed to load items');
     } finally {
       setLoading(false);
     }
   }
+
+  // Separate regular Tasks from Custom Side Lists stored in Supabase
+  const items = useMemo(
+    () => rawItems.filter((i) => i.entry_type !== 'custom_list'),
+    [rawItems]
+  );
+
+  const customLists = useMemo(() => {
+    return rawItems
+      .filter((i) => i.entry_type === 'custom_list')
+      .sort((a, b) => (a.created_at > b.created_at ? 1 : -1))
+      .map((row) => {
+        let parsed = { recurrence: 'none', customDays: 7, items: [] };
+        if (row.category) {
+          try {
+            const obj = JSON.parse(row.category);
+            parsed = {
+              recurrence: obj.recurrence || 'none',
+              customDays: obj.customDays || 7,
+              items: Array.isArray(obj.items)
+                ? obj.items.map((it) =>
+                    typeof it === 'string' ? { text: it, checked: false } : it
+                  )
+                : [],
+            };
+          } catch {
+            // Fallback if category wasn't JSON
+          }
+        }
+        return {
+          id: row.id,
+          title: row.title || 'Untitled List',
+          recurrence: parsed.recurrence,
+          customDays: parsed.customDays,
+          items: parsed.items,
+        };
+      });
+  }, [rawItems]);
 
   function deriveStatus(item) {
     if (item.completed_at || item.status === 'completed') return 'completed';
@@ -388,7 +368,6 @@ function LifeHQPage() {
         }),
       });
 
-      // If completing a recurring task, automatically spawn the next occurrence!
       if (isCompleting) {
         const parsed = decodeRecurrence(item.entry_type);
         if (parsed.type !== 'none') {
@@ -440,61 +419,132 @@ function LifeHQPage() {
     }
   }
 
+  // --- SUPABASE-SYNCED CUSTOM LISTS FUNCTIONS ---
+
   const activeList = customLists.find((l) => l.id === activeListId);
 
-  // Helper function to create new list on click or Enter key
-  const handleCreateList = () => {
+  async function syncCustomListToSupabase(listId, updatedFields) {
+    const target = customLists.find((l) => l.id === listId);
+    if (!target) return;
+
+    const payload = {
+      recurrence:
+        updatedFields.recurrence !== undefined ? updatedFields.recurrence : target.recurrence,
+      customDays:
+        updatedFields.customDays !== undefined ? updatedFields.customDays : target.customDays,
+      items: updatedFields.items !== undefined ? updatedFields.items : target.items,
+    };
+
+    try {
+      setSaving(true);
+      setError('');
+
+      await supabaseRequest(`/rest/v1/tasks?id=eq.${listId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          category: JSON.stringify(payload),
+        }),
+      });
+
+      await loadItems();
+    } catch (e) {
+      setError(e.message || 'Failed to sync custom list');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleCreateList() {
     if (!newListTitle.trim()) return;
-    const newList = {
-      id: Date.now().toString(),
-      title: newListTitle.trim(),
+
+    const payload = {
       recurrence: newListRecurrence,
       customDays: Number(newListCustomDays) || 7,
       items: [],
     };
-    setCustomLists([...customLists, newList]);
-    setNewListTitle('');
-    setNewListRecurrence('none');
-    setActiveListId(newList.id);
-  };
 
-  // Helper function to add item to active list on click or Enter key
-  const handleAddListItem = () => {
+    try {
+      setSaving(true);
+      setError('');
+
+      const created = await supabaseRequest('/rest/v1/tasks', {
+        method: 'POST',
+        body: JSON.stringify([
+          {
+            title: newListTitle.trim(),
+            category: JSON.stringify(payload),
+            priority: 'low',
+            due_date: null,
+            entry_type: 'custom_list',
+            completed_at: null,
+            status: 'open',
+          },
+        ]),
+      });
+
+      setNewListTitle('');
+      setNewListRecurrence('none');
+      await loadItems();
+
+      if (Array.isArray(created) && created[0]?.id) {
+        setActiveListId(created[0].id);
+      }
+    } catch (e) {
+      setError(e.message || 'Failed to create custom list');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDeleteCustomList(listId) {
+    try {
+      setSaving(true);
+      setError('');
+
+      await supabaseRequest(`/rest/v1/tasks?id=eq.${listId}`, {
+        method: 'DELETE',
+        headers: { Prefer: 'return=minimal' },
+      });
+
+      if (activeListId === listId) setActiveListId(null);
+      await loadItems();
+    } catch (e) {
+      setError(e.message || 'Failed to delete custom list');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleAddListItem() {
     const val = newItemText.trim();
     if (!val || !activeList) return;
-    setCustomLists(
-      customLists.map((l) =>
-        l.id === activeList.id
-          ? { ...l, items: [...l.items, { text: val, checked: false }] }
-          : l
-      )
-    );
+    const updatedItems = [...activeList.items, { text: val, checked: false }];
     setNewItemText('');
-  };
+    await syncCustomListToSupabase(activeList.id, { items: updatedItems });
+  }
 
-  // Toggle checkbox on an item inside a custom list
-  const handleToggleListItem = (listId, idx) => {
-    setCustomLists(
-      customLists.map((l) => {
-        if (l.id !== listId) return l;
-        const updated = l.items.map((it, i) =>
-          i === idx ? { ...it, checked: !it.checked } : it
-        );
-        return { ...l, items: updated };
-      })
+  async function handleToggleListItem(listId, idx) {
+    const target = customLists.find((l) => l.id === listId);
+    if (!target) return;
+    const updatedItems = target.items.map((it, i) =>
+      i === idx ? { ...it, checked: !it.checked } : it
     );
-  };
+    await syncCustomListToSupabase(listId, { items: updatedItems });
+  }
 
-  // Reset all checkboxes on a recurring list for the new cycle
-  const handleResetListChecks = (listId) => {
-    setCustomLists(
-      customLists.map((l) => {
-        if (l.id !== listId) return l;
-        const resetItems = l.items.map((it) => ({ ...it, checked: false }));
-        return { ...l, items: resetItems };
-      })
-    );
-  };
+  async function handleRemoveListItem(listId, idx) {
+    const target = customLists.find((l) => l.id === listId);
+    if (!target) return;
+    const updatedItems = target.items.filter((_, i) => i !== idx);
+    await syncCustomListToSupabase(listId, { items: updatedItems });
+  }
+
+  async function handleResetListChecks(listId) {
+    const target = customLists.find((l) => l.id === listId);
+    if (!target) return;
+    const resetItems = target.items.map((it) => ({ ...it, checked: false }));
+    await syncCustomListToSupabase(listId, { items: resetItems });
+  }
 
   return (
     <main className="min-h-screen bg-black text-zinc-100">
@@ -900,7 +950,7 @@ function LifeHQPage() {
               </section>
             </div>
 
-            {/* Right Side Column (Custom Lists Menu & Active View) */}
+            {/* Right Side Column (Cloud-Synced Custom Lists Menu & Active View) */}
             <div className="space-y-6">
               <section className="rounded-xl border border-emerald-950 bg-zinc-950/90 p-5 sticky top-6">
                 <div className="mb-4 flex items-center justify-between">
@@ -928,8 +978,9 @@ function LifeHQPage() {
                       }}
                     />
                     <button
+                      disabled={saving}
                       onClick={handleCreateList}
-                      className="rounded-md bg-emerald-500 px-3.5 py-1.5 text-sm font-semibold text-black hover:bg-emerald-400"
+                      className="rounded-md bg-emerald-500 px-3.5 py-1.5 text-sm font-semibold text-black hover:bg-emerald-400 disabled:opacity-50"
                     >
                       Add
                     </button>
@@ -966,7 +1017,9 @@ function LifeHQPage() {
                 {!activeList ? (
                   <div className="space-y-2">
                     {customLists.length === 0 ? (
-                      <p className="text-xs text-zinc-500">No custom lists created yet.</p>
+                      <p className="text-xs text-zinc-500">
+                        No custom lists created yet. Type a title above and hit Enter!
+                      </p>
                     ) : (
                       customLists.map((list) => {
                         const doneCount = list.items.filter((i) => i.checked).length;
@@ -1000,14 +1053,11 @@ function LifeHQPage() {
                         <div className="mt-1 flex items-center gap-2">
                           <select
                             value={activeList.recurrence || 'none'}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setCustomLists(
-                                customLists.map((l) =>
-                                  l.id === activeList.id ? { ...l, recurrence: val } : l
-                                )
-                              );
-                            }}
+                            onChange={(e) =>
+                              syncCustomListToSupabase(activeList.id, {
+                                recurrence: e.target.value,
+                              })
+                            }
                             className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[11px] text-purple-300 outline-none"
                           >
                             {RECURRENCE_OPTIONS.map((opt) => (
@@ -1028,10 +1078,7 @@ function LifeHQPage() {
                           Reset Checks
                         </button>
                         <button
-                          onClick={() => {
-                            setCustomLists(customLists.filter((l) => l.id !== activeList.id));
-                            setActiveListId(null);
-                          }}
+                          onClick={() => handleDeleteCustomList(activeList.id)}
                           className="text-xs text-red-400 hover:underline"
                         >
                           Delete
@@ -1064,14 +1111,7 @@ function LifeHQPage() {
                               </span>
                             </label>
                             <button
-                              onClick={() => {
-                                const updatedItems = activeList.items.filter((_, i) => i !== idx);
-                                setCustomLists(
-                                  customLists.map((l) =>
-                                    l.id === activeList.id ? { ...l, items: updatedItems } : l
-                                  )
-                                );
-                              }}
+                              onClick={() => handleRemoveListItem(activeList.id, idx)}
                               className="ml-2 text-xs text-zinc-600 hover:text-red-400"
                             >
                               ✕
@@ -1092,8 +1132,9 @@ function LifeHQPage() {
                         }}
                       />
                       <button
+                        disabled={saving}
                         onClick={handleAddListItem}
-                        className="rounded bg-zinc-800 px-3 py-1 text-xs text-emerald-400 hover:bg-zinc-700"
+                        className="rounded bg-zinc-800 px-3 py-1 text-xs text-emerald-400 hover:bg-zinc-700 disabled:opacity-50"
                       >
                         Add
                       </button>
@@ -1193,7 +1234,6 @@ function ProgressRing({ percent = 0, done = 0, total = 0 }) {
   );
 }
 
-// Helpers for encoding/decoding recurrence inside entry_type column
 function encodeRecurrence(type, customDays) {
   if (!type || type === 'none') return 'task';
   if (type === 'custom') return `recur:custom:${Number(customDays) || 3}`;
