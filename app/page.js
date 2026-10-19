@@ -308,17 +308,15 @@ function LifeHQPage() {
         form.details
       );
 
-      const pVal = (form.priority || 'medium').toLowerCase();
-      const validPriority = ['low', 'medium', 'high'].includes(pVal) ? pVal : 'medium';
       const safeDueDate = form.due_date || (todayStr ? `${todayStr}T09:00` : new Date().toISOString());
 
+      // We omit 'priority' entirely so Supabase uses its default value instead of failing constraint checks
       await supabaseRequest('/rest/v1/tasks', {
         method: 'POST',
         body: JSON.stringify([
           {
             title: form.title.trim(),
             category: form.category || 'Personal',
-            priority: validPriority,
             due_date: safeDueDate,
             entry_type: encodedMeta,
             completed_at: null,
@@ -367,8 +365,6 @@ function LifeHQPage() {
         editForm.details
       );
 
-      const pVal = (editForm.priority || 'medium').toLowerCase();
-      const validPriority = ['low', 'medium', 'high'].includes(pVal) ? pVal : 'medium';
       const safeDueDate = editForm.due_date || (todayStr ? `${todayStr}T09:00` : new Date().toISOString());
 
       await supabaseRequest(`/rest/v1/tasks?id=eq.${id}`, {
@@ -376,7 +372,6 @@ function LifeHQPage() {
         body: JSON.stringify({
           title: editForm.title.trim(),
           category: editForm.category || null,
-          priority: validPriority,
           due_date: safeDueDate,
           entry_type: encodedMeta,
         }),
@@ -419,7 +414,6 @@ function LifeHQPage() {
               {
                 title: item.title,
                 category: item.category || 'Personal',
-                priority: (item.priority || 'medium').toLowerCase(),
                 due_date: nextDueDate,
                 entry_type: item.entry_type,
                 completed_at: null,
@@ -504,8 +498,7 @@ function LifeHQPage() {
 
       const safeDueDate = todayStr ? `${todayStr}T09:00` : new Date().toISOString();
 
-      // We explicitly omit 'priority' or set it to null/omitted if possible, but since table requires a value, 
-      // we use 'medium' which is guaranteed to pass the priority check constraint.
+      // We completely omit priority here so it uses database defaults, avoiding constraint crashes
       const created = await supabaseRequest('/rest/v1/tasks', {
         method: 'POST',
         body: JSON.stringify([
@@ -513,7 +506,6 @@ function LifeHQPage() {
             title: newListTitle.trim(),
             entry_type: 'task',
             category: JSON.stringify(payload),
-            priority: 'medium', 
             due_date: safeDueDate,
             completed_at: null,
             status: 'open',
