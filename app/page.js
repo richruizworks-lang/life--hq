@@ -293,9 +293,9 @@ function LifeHQPage() {
         form.details
       );
 
-      // Map priority to standard lowercase or default to 'medium' to satisfy constraint
       const pVal = (form.priority || 'medium').toLowerCase();
       const validPriority = ['low', 'medium', 'high'].includes(pVal) ? pVal : 'medium';
+      const safeDueDate = form.due_date || (todayStr ? `${todayStr}T09:00` : new Date().toISOString());
 
       await supabaseRequest('/rest/v1/tasks', {
         method: 'POST',
@@ -304,7 +304,7 @@ function LifeHQPage() {
             title: form.title.trim(),
             category: form.category || 'Personal',
             priority: validPriority,
-            due_date: form.due_date || (todayStr + 'T09:00'),
+            due_date: safeDueDate,
             entry_type: encodedMeta,
             completed_at: null,
             status: 'open',
@@ -354,6 +354,7 @@ function LifeHQPage() {
 
       const pVal = (editForm.priority || 'medium').toLowerCase();
       const validPriority = ['low', 'medium', 'high'].includes(pVal) ? pVal : 'medium';
+      const safeDueDate = editForm.due_date || (todayStr ? `${todayStr}T09:00` : new Date().toISOString());
 
       await supabaseRequest(`/rest/v1/tasks?id=eq.${id}`, {
         method: 'PATCH',
@@ -361,7 +362,7 @@ function LifeHQPage() {
           title: editForm.title.trim(),
           category: editForm.category || null,
           priority: validPriority,
-          due_date: editForm.due_date || (todayStr + 'T09:00'),
+          due_date: safeDueDate,
           entry_type: encodedMeta,
         }),
       });
@@ -484,6 +485,8 @@ function LifeHQPage() {
       setSaving(true);
       setError('');
 
+      const safeDueDate = todayStr ? `${todayStr}T09:00` : new Date().toISOString();
+
       const created = await supabaseRequest('/rest/v1/tasks', {
         method: 'POST',
         body: JSON.stringify([
@@ -492,7 +495,7 @@ function LifeHQPage() {
             entry_type: 'custom_list',
             category: JSON.stringify(payload),
             priority: 'low',
-            due_date: todayStr ? `${todayStr}T09:00` : '2026-10-18T09:00', // Satisfies not-null due_date constraint
+            due_date: safeDueDate,
             completed_at: null,
             status: 'open',
           },
@@ -1366,10 +1369,6 @@ function calculateNextDueDate(currentDueStr, type, customDays) {
 
   return `${toDateInputValue(dt)}T${timePart}`;
 }
-
-(function() {
-  // Safe helper stubs
-})();
 
 function toDateInputValue(d) {
   const dt = new Date(d);
