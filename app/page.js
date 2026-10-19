@@ -63,7 +63,7 @@ function LifeHQPage() {
     custom_days: 3,
   });
 
-  // Custom Side Lists UI State (Synced via Supabase)
+  // Custom Side Lists UI State (Synced via Supabase category column)
   const [activeListId, setActiveListId] = useState(null);
   const [newListTitle, setNewListTitle] = useState('');
   const [newListType, setNewListType] = useState('one-time'); // 'one-time' | 'recurring'
@@ -128,8 +128,9 @@ function LifeHQPage() {
         // Ignore if RPC doesn't exist
       }
 
+      // Safe query without 'description' column to prevent column missing errors
       const data = await supabaseRequest(
-        '/rest/v1/tasks?select=id,title,category,priority,due_date,entry_type,description,status,created_at,completed_at&order=due_date.asc.nullslast,created_at.desc'
+        '/rest/v1/tasks?select=id,title,category,priority,due_date,entry_type,status,created_at,completed_at&order=due_date.asc.nullslast,created_at.desc'
       );
 
       setRawItems(Array.isArray(data) ? data : []);
@@ -140,7 +141,7 @@ function LifeHQPage() {
     }
   }
 
-  // Separate regular Tasks from Custom Side Lists stored in Supabase
+  // Separate regular Tasks from Custom Side Lists (identified by category containing JSON structure)
   const items = useMemo(
     () =>
       rawItems.filter((i) => {
@@ -200,7 +201,7 @@ function LifeHQPage() {
   const normalizedItems = useMemo(
     () =>
       items.map((i) => {
-        const meta = decodeTaskMeta(i.description);
+        const meta = decodeTaskMeta(i.entry_type);
         return {
           ...i,
           status: deriveStatus(i),
@@ -310,7 +311,6 @@ function LifeHQPage() {
 
       const safeDueDate = form.due_date || (todayStr ? `${todayStr}T09:00` : new Date().toISOString());
 
-      // entry_type is hardcoded to 'task' to satisfy check constraints, metadata goes to description
       await supabaseRequest('/rest/v1/tasks', {
         method: 'POST',
         body: JSON.stringify([
@@ -318,8 +318,7 @@ function LifeHQPage() {
             title: form.title.trim(),
             category: form.category || 'Personal',
             due_date: safeDueDate,
-            entry_type: 'task',
-            description: encodedMeta,
+            entry_type: encodedMeta,
             completed_at: null,
             status: 'open',
           },
@@ -342,7 +341,7 @@ function LifeHQPage() {
   }
 
   function startEdit(item) {
-    const parsed = decodeTaskMeta(item.description);
+    const parsed = decodeTaskMeta(item.entry_type);
     setEditingId(item.id);
     setEditForm({
       title: item.title || '',
@@ -374,8 +373,7 @@ function LifeHQPage() {
           title: editForm.title.trim(),
           category: editForm.category || null,
           due_date: safeDueDate,
-          entry_type: 'task',
-          description: encodedMeta,
+          entry_type: encodedMeta,
         }),
       });
 
@@ -403,7 +401,7 @@ function LifeHQPage() {
       });
 
       if (isCompleting) {
-        const parsed = decodeTaskMeta(item.description);
+        const parsed = decodeTaskMeta(item.entry_type);
         if (parsed.type !== 'none') {
           const nextDueDate = calculateNextDueDate(
             item.due_date || todayStr + 'T09:00',
@@ -417,8 +415,7 @@ function LifeHQPage() {
                 title: item.title,
                 category: item.category || 'Personal',
                 due_date: nextDueDate,
-                entry_type: 'task',
-                description: item.description,
+                entry_type: item.entry_type,
                 completed_at: null,
                 status: 'open',
               },
@@ -506,9 +503,9 @@ function LifeHQPage() {
         body: JSON.stringify([
           {
             title: newListTitle.trim(),
-            entry_type: 'task',
             category: JSON.stringify(payload),
             due_date: safeDueDate,
+            entry_type: 'task',
             completed_at: null,
             status: 'open',
           },
