@@ -63,7 +63,7 @@ function LifeHQPage() {
     custom_days: 3,
   });
 
-  // Custom Side Lists UI State (Synced via Supabase)
+  // Custom Side Lists UI State (Synced via Supabase category JSON)
   const [activeListId, setActiveListId] = useState(null);
   const [newListTitle, setNewListTitle] = useState('');
   const [newListType, setNewListType] = useState('one-time'); // 'one-time' | 'recurring'
@@ -140,32 +140,47 @@ function LifeHQPage() {
     }
   }
 
-  // Separate regular Tasks from Custom Side Lists stored in Supabase
+  // Separate regular Tasks from Custom Side Lists (identified by category containing JSON structure)
   const items = useMemo(
-    () => rawItems.filter((i) => i.entry_type !== 'custom_list'),
+    () =>
+      rawItems.filter((i) => {
+        if (!i.category) return true;
+        try {
+          const parsed = JSON.parse(i.category);
+          return !parsed || !parsed._isCustomList;
+        } catch {
+          return true;
+        }
+      }),
     [rawItems]
   );
 
   const customLists = useMemo(() => {
     return rawItems
-      .filter((i) => i.entry_type === 'custom_list')
+      .filter((i) => {
+        if (!i.category) return false;
+        try {
+          const parsed = JSON.parse(i.category);
+          return Boolean(parsed && parsed._isCustomList);
+        } catch {
+          return false;
+        }
+      })
       .sort((a, b) => (a.created_at > b.created_at ? 1 : -1))
       .map((row) => {
         let parsed = { listType: 'one-time', items: [] };
-        if (row.category && row.category.startsWith('{')) {
-          try {
-            const obj = JSON.parse(row.category);
-            parsed = {
-              listType: obj.listType || 'one-time',
-              items: Array.isArray(obj.items)
-                ? obj.items.map((it) =>
-                    typeof it === 'string' ? { text: it, checked: false } : it
-                  )
-                : [],
-            };
-          } catch {
-            // Fallback
-          }
+        try {
+          const obj = JSON.parse(row.category);
+          parsed = {
+            listType: obj.listType || 'one-time',
+            items: Array.isArray(obj.items)
+              ? obj.items.map((it) =>
+                  typeof it === 'string' ? { text: it, checked: false } : it
+                )
+              : [],
+          };
+        } catch {
+          // Fallback
         }
         return {
           id: row.id,
@@ -450,6 +465,7 @@ function LifeHQPage() {
     if (!target) return;
 
     const payload = {
+      _isCustomList: true,
       listType: updatedFields.listType !== undefined ? updatedFields.listType : target.listType,
       items: updatedFields.items !== undefined ? updatedFields.items : target.items,
     };
@@ -477,6 +493,7 @@ function LifeHQPage() {
     if (!newListTitle.trim()) return;
 
     const payload = {
+      _isCustomList: true,
       listType: newListType,
       items: [],
     };
@@ -492,7 +509,7 @@ function LifeHQPage() {
         body: JSON.stringify([
           {
             title: newListTitle.trim(),
-            entry_type: 'custom_list',
+            entry_type: 'task', // Uses standard 'task' to pass table constraints
             category: JSON.stringify(payload),
             priority: 'low',
             due_date: safeDueDate,
