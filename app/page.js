@@ -337,6 +337,31 @@ function LifeHQPage() {
 
   const activeList = customLists.find((l) => l.id === activeListId);
 
+  // Helper function to create new list on click or Enter key
+  const handleCreateList = () => {
+    if (!newListTitle.trim()) return;
+    const newList = {
+      id: Date.now().toString(),
+      title: newListTitle.trim(),
+      items: [],
+    };
+    setCustomLists([...customLists, newList]);
+    setNewListTitle('');
+    setActiveListId(newList.id);
+  };
+
+  // Helper function to add item to active list on click or Enter key
+  const handleAddListItem = () => {
+    const val = newItemText.trim();
+    if (!val || !activeList) return;
+    setCustomLists(
+      customLists.map((l) =>
+        l.id === activeList.id ? { ...l, items: [...l.items, val] } : l
+      )
+    );
+    setNewItemText('');
+  };
+
   return (
     <main className="min-h-screen bg-black text-zinc-100">
       <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
@@ -695,19 +720,12 @@ function LifeHQPage() {
                     placeholder="New list title..."
                     value={newListTitle}
                     onChange={(e) => setNewListTitle(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleCreateList();
+                    }}
                   />
                   <button
-                    onClick={() => {
-                      if (!newListTitle.trim()) return;
-                      const newList = {
-                        id: Date.now().toString(),
-                        title: newListTitle.trim(),
-                        items: [],
-                      };
-                      setCustomLists([...customLists, newList]);
-                      setNewListTitle('');
-                      setActiveListId(newList.id);
-                    }}
+                    onClick={handleCreateList}
                     className="rounded-md bg-emerald-500 px-3.5 py-1.5 text-sm font-semibold text-black hover:bg-emerald-400"
                   >
                     Add
@@ -780,28 +798,11 @@ function LifeHQPage() {
                         value={newItemText}
                         onChange={(e) => setNewItemText(e.target.value)}
                         onKeyDown={(e) => {
-                          if (e.key === 'Enter' && newItemText.trim()) {
-                            const val = newItemText.trim();
-                            setCustomLists(
-                              customLists.map((l) =>
-                                l.id === activeList.id ? { ...l, items: [...l.items, val] } : l
-                              )
-                            );
-                            setNewItemText('');
-                          }
+                          if (e.key === 'Enter') handleAddListItem();
                         }}
                       />
                       <button
-                        onClick={() => {
-                          const val = newItemText.trim();
-                          if (!val) return;
-                          setCustomLists(
-                            customLists.map((l) =>
-                              l.id === activeList.id ? { ...l, items: [...l.items, val] } : l
-                            )
-                          );
-                          setNewItemText('');
-                        }}
+                        onClick={handleAddListItem}
                         className="rounded bg-zinc-800 px-3 py-1 text-xs text-emerald-400 hover:bg-zinc-700"
                       >
                         Add
