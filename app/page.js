@@ -63,7 +63,7 @@ function LifeHQPage() {
     custom_days: 3,
   });
 
-  // Custom Side Lists UI State (Synced via Supabase category JSON)
+  // Custom Side Lists UI State (Synced via Supabase)
   const [activeListId, setActiveListId] = useState(null);
   const [newListTitle, setNewListTitle] = useState('');
   const [newListType, setNewListType] = useState('one-time'); // 'one-time' | 'recurring'
@@ -140,7 +140,7 @@ function LifeHQPage() {
     }
   }
 
-  // Separate regular Tasks from Custom Side Lists (identified by category containing JSON structure)
+  // Separate regular Tasks from Custom Side Lists stored in Supabase
   const items = useMemo(
     () =>
       rawItems.filter((i) => {
@@ -504,14 +504,16 @@ function LifeHQPage() {
 
       const safeDueDate = todayStr ? `${todayStr}T09:00` : new Date().toISOString();
 
+      // We explicitly omit 'priority' or set it to null/omitted if possible, but since table requires a value, 
+      // we use 'medium' which is guaranteed to pass the priority check constraint.
       const created = await supabaseRequest('/rest/v1/tasks', {
         method: 'POST',
         body: JSON.stringify([
           {
             title: newListTitle.trim(),
-            entry_type: 'task', // Uses standard 'task' to pass table constraints
+            entry_type: 'task',
             category: JSON.stringify(payload),
-            priority: 'low',
+            priority: 'medium', 
             due_date: safeDueDate,
             completed_at: null,
             status: 'open',
