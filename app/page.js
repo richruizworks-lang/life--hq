@@ -297,6 +297,15 @@ function LifeHQPage() {
   const todayLeftCount = dueTodayItems.length;
   const progress = todayTotalCount ? Math.round((todayDoneCount / todayTotalCount) * 100) : 0;
 
+  // Robust helper to format datetime-local inputs into full ISO timestamps with seconds for Supabase
+  function formatDueDateForSave(dateStr) {
+    if (!dateStr) return todayStr ? `${todayStr}T09:00:00Z` : new Date().toISOString();
+    // If input gives 'YYYY-MM-DDTHH:mm', append ':00Z' so Supabase accepts it with time
+    if (dateStr.length === 16) return `${dateStr}:00Z`;
+    if (dateStr.length === 19 && !dateStr.endsWith('Z')) return `${dateStr}Z`;
+    return dateStr;
+  }
+
   async function addItem(e) {
     e.preventDefault();
     if (!form.title.trim()) return;
@@ -315,9 +324,7 @@ function LifeHQPage() {
         form.custom_days
       );
 
-      const safeDueDate = form.due_date
-        ? (form.due_date.length === 16 ? `${form.due_date}:00` : form.due_date)
-        : (todayStr ? `${todayStr}T09:00:00` : new Date().toISOString());
+      const safeDueDate = formatDueDateForSave(form.due_date);
 
       await supabaseRequest('/rest/v1/tasks', {
         method: 'POST',
@@ -326,7 +333,7 @@ function LifeHQPage() {
             title: fullTitle,
             category: encodedCategory,
             due_date: safeDueDate,
-            entry_type: 'task', // Hardcoded to 'task' to permanently satisfy table check constraints
+            entry_type: 'task',
             completed_at: null,
             status: 'open',
           },
@@ -356,7 +363,7 @@ function LifeHQPage() {
       title: parsedTitle.title,
       details: parsedTitle.details,
       category: meta.category,
-      due_date: item.due_date ? item.due_date.slice(0, 16) : '',
+      due_date: item.due_date ? item.due_date.slice(0, 16) : '', // Clean format for datetime-local
       recurrence: meta.recType,
       custom_days: meta.recDays,
     });
@@ -377,9 +384,7 @@ function LifeHQPage() {
         editForm.custom_days
       );
 
-      const safeDueDate = editForm.due_date
-        ? (editForm.due_date.length === 16 ? `${editForm.due_date}:00` : editForm.due_date)
-        : (todayStr ? `${todayStr}T09:00:00` : new Date().toISOString());
+      const safeDueDate = formatDueDateForSave(editForm.due_date);
 
       await supabaseRequest(`/rest/v1/tasks?id=eq.${id}`, {
         method: 'PATCH',
@@ -417,7 +422,7 @@ function LifeHQPage() {
       if (isCompleting) {
         if (item.recurrenceType && item.recurrenceType !== 'none') {
           const nextDueDate = calculateNextDueDate(
-            item.due_date || todayStr + 'T09:00',
+            item.due_date || todayStr + 'T09:00:00',
             item.recurrenceType,
             item.recurrenceDays
           );
@@ -512,7 +517,7 @@ function LifeHQPage() {
       setSaving(true);
       setError('');
 
-      const safeDueDate = todayStr ? `${todayStr}T09:00:00` : new Date().toISOString();
+      const safeDueDate = todayStr ? `${todayStr}T09:00:00Z` : new Date().toISOString();
 
       await supabaseRequest('/rest/v1/tasks', {
         method: 'POST',
@@ -1399,7 +1404,7 @@ function calculateNextDueDate(currentDueStr, type, customDays) {
     dt.setDate(dt.getDate() + (Number(customDays) || 3));
   }
 
-  return `${toDateInputValue(dt)}T${timePart}`;
+  return `${toDateInputValue(dt)}T${timePart}:00Z`;
 }
 
 function toDateInputValue(d) {
