@@ -40,13 +40,14 @@ function LifeHQPage() {
   const [todayStr, setTodayStr] = useState('');
   const [tomorrowStr, setTomorrowStr] = useState('');
 
-  // Add Task Form State
+  // Add Task Form State (Separated Date & Optional Time)
   const [form, setForm] = useState({
     title: '',
     details: '',
     category: 'Personal',
     priority: 'medium',
     due_date: '',
+    due_time: '',
     recurrence: 'none',
     custom_days: 3,
   });
@@ -59,6 +60,7 @@ function LifeHQPage() {
     category: 'Personal',
     priority: 'medium',
     due_date: '',
+    due_time: '',
     recurrence: 'none',
     custom_days: 3,
   });
@@ -76,7 +78,7 @@ function LifeHQPage() {
     const tmStr = toDateInputValue(addDays(now, 1));
     setTodayStr(tStr);
     setTomorrowStr(tmStr);
-    setForm((f) => ({ ...f, due_date: tStr + 'T09:00' }));
+    setForm((f) => ({ ...f, due_date: tStr, due_time: '' }));
   }, []);
 
   // Load Tasks & Custom Lists from Supabase
@@ -248,7 +250,7 @@ function LifeHQPage() {
           const dPart = i.due_date ? i.due_date.slice(0, 10) : '';
           return !dPart || dPart === todayStr || i.status === 'overdue';
         })
-        .sort((a, b) => (a.fullDueDateTime || '').localeCompare(b.fullDueDateTime || '')),
+        .sort(compareTasksByDateAndTime),
     [normalizedItems, todayStr, categoryFilter]
   );
 
@@ -260,7 +262,7 @@ function LifeHQPage() {
           const dPart = i.due_date ? i.due_date.slice(0, 10) : '';
           return dPart === tomorrowStr;
         })
-        .sort((a, b) => (a.fullDueDateTime || '').localeCompare(b.fullDueDateTime || '')),
+        .sort(compareTasksByDateAndTime),
     [normalizedItems, tomorrowStr, categoryFilter]
   );
 
@@ -272,7 +274,7 @@ function LifeHQPage() {
           const dPart = i.due_date ? i.due_date.slice(0, 10) : '';
           return dPart && dPart > tomorrowStr;
         })
-        .sort((a, b) => (a.fullDueDateTime || '').localeCompare(b.fullDueDateTime || '')),
+        .sort(compareTasksByDateAndTime),
     [normalizedItems, tomorrowStr, categoryFilter]
   );
 
@@ -322,9 +324,8 @@ function LifeHQPage() {
         ? `${form.title.trim()} — ${form.details.trim()}`
         : form.title.trim();
 
-      const rawDue = form.due_date || `${todayStr}T09:00`;
-      const datePart = rawDue.slice(0, 10);
-      const timePart = rawDue.includes('T') ? rawDue.split('T')[1].slice(0, 5) : '09:00';
+      const datePart = form.due_date || todayStr || toDateInputValue(new Date());
+      const timePart = (form.due_time || '').trim();
 
       const encodedCategory = encodeCategoryMeta(
         form.category || 'Personal',
@@ -339,7 +340,7 @@ function LifeHQPage() {
           {
             title: fullTitle,
             category: encodedCategory,
-            due_date: datePart, // Pure YYYY-MM-DD for Postgres DATE column
+            due_date: datePart,
             entry_type: 'task',
             completed_at: null,
             status: 'open',
@@ -351,6 +352,7 @@ function LifeHQPage() {
         ...f,
         title: '',
         details: '',
+        due_time: '',
         recurrence: 'none',
       }));
 
@@ -366,14 +368,15 @@ function LifeHQPage() {
     const parsedTitle = parseTitleAndDetails(item.title);
     const meta = parseCategoryMeta(item.category);
     const datePart = item.due_date ? item.due_date.slice(0, 10) : todayStr;
-    const timePart = meta.dueTime || '09:00';
+    const timePart = meta.dueTime || '';
 
     setEditingId(item.id);
     setEditForm({
       title: parsedTitle.title,
       details: parsedTitle.details,
       category: meta.category,
-      due_date: `${datePart}T${timePart}`,
+      due_date: datePart,
+      due_time: timePart,
       recurrence: meta.recType,
       custom_days: meta.recDays,
     });
@@ -388,9 +391,8 @@ function LifeHQPage() {
         ? `${editForm.title.trim()} — ${editForm.details.trim()}`
         : editForm.title.trim();
 
-      const rawDue = editForm.due_date || `${todayStr}T09:00`;
-      const datePart = rawDue.slice(0, 10);
-      const timePart = rawDue.includes('T') ? rawDue.split('T')[1].slice(0, 5) : '09:00';
+      const datePart = editForm.due_date || todayStr || toDateInputValue(new Date());
+      const timePart = (editForm.due_time || '').trim();
 
       const encodedCategory = encodeCategoryMeta(
         editForm.category || 'Personal',
@@ -447,7 +449,7 @@ function LifeHQPage() {
             body: JSON.stringify([
               {
                 title: fullNextTitle,
-                category: item.category, // Preserves category, recurrence, and dueTime!
+                category: item.category,
                 due_date: nextDateOnly,
                 entry_type: 'task',
                 completed_at: null,
@@ -704,7 +706,7 @@ function LifeHQPage() {
                 </div>
               </section>
 
-              {/* Add Task Bar with Details & Recurrence */}
+              {/* Add Task Bar with Details, Separate Date & Optional Time */}
               <section className="rounded-xl border border-emerald-950 bg-zinc-950/90 p-3.5">
                 <form
                   onSubmit={addItem}
@@ -747,14 +749,36 @@ function LifeHQPage() {
                     onChange={(e) => setForm((f) => ({ ...f, details: e.target.value }))}
                   />
 
+                  {/* Separate Date and Optional Time Pickers */}
                   <input
-                    type="datetime-local"
-                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500 sm:col-span-5"
+                    type="date"
+                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500 sm:col-span-3"
                     value={form.due_date}
                     onChange={(e) => setForm((f) => ({ ...f, due_date: e.target.value }))}
+                    required
                   />
+                  <div className="flex items-center gap-1 sm:col-span-3">
+                    <input
+                      type="time"
+                      className="w-full rounded-md border border-zinc-800 bg-zinc-900/90 px-2.5 py-2 text-sm text-white outline-none focus:border-emerald-500"
+                      value={form.due_time}
+                      onChange={(e) => setForm((f) => ({ ...f, due_time: e.target.value }))}
+                      title="Optional Time of Day"
+                    />
+                    {form.due_time && (
+                      <button
+                        type="button"
+                        onClick={() => setForm((f) => ({ ...f, due_time: '' }))}
+                        className="rounded px-1.5 py-1 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-white"
+                        title="Clear time"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
+
                   <select
-                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-emerald-300 outline-none focus:border-emerald-500 sm:col-span-4"
+                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-emerald-300 outline-none focus:border-emerald-500 sm:col-span-3"
                     value={form.recurrence}
                     onChange={(e) => setForm((f) => ({ ...f, recurrence: e.target.value }))}
                   >
@@ -893,13 +917,35 @@ function LifeHQPage() {
                               />
 
                               <input
-                                type="datetime-local"
-                                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm text-white sm:col-span-3"
+                                type="date"
+                                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm text-white sm:col-span-2"
                                 value={editForm.due_date || ''}
                                 onChange={(e) =>
                                   setEditForm((f) => ({ ...f, due_date: e.target.value }))
                                 }
                               />
+                              <div className="flex items-center gap-1 sm:col-span-2">
+                                <input
+                                  type="time"
+                                  className="w-full rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-sm text-white"
+                                  value={editForm.due_time || ''}
+                                  onChange={(e) =>
+                                    setEditForm((f) => ({ ...f, due_time: e.target.value }))
+                                  }
+                                />
+                                {editForm.due_time && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setEditForm((f) => ({ ...f, due_time: '' }))
+                                    }
+                                    className="rounded bg-zinc-800 px-2 py-1 text-xs text-zinc-300 hover:bg-zinc-700"
+                                    title="Remove time"
+                                  >
+                                    ✕
+                                  </button>
+                                )}
+                              </div>
                               <select
                                 className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm text-emerald-300 sm:col-span-2"
                                 value={editForm.recurrence}
@@ -1238,6 +1284,31 @@ function LifeHQPage() {
       </div>
     </main>
   );
+}
+
+// Custom comparator: Timed tasks at the top in chronological order; un-timed tasks shoved to the bottom
+function compareTasksByDateAndTime(a, b) {
+  const aHasTime = Boolean(a.dueTime && a.dueTime.trim());
+  const bHasTime = Boolean(b.dueTime && b.dueTime.trim());
+
+  // 1. If one has a timestamp and the other doesn't, timed task ALWAYS wins (goes to top)
+  if (aHasTime && !bHasTime) return -1;
+  if (!aHasTime && bHasTime) return 1;
+
+  // 2. Compare calendar dates first (e.g. overdue vs today, or beyond tomorrow dates)
+  const aDate = a.due_date ? a.due_date.slice(0, 10) : '9999-12-31';
+  const bDate = b.due_date ? b.due_date.slice(0, 10) : '9999-12-31';
+  if (aDate !== bDate) {
+    return aDate.localeCompare(bDate);
+  }
+
+  // 3. If both have timestamps on the same date, sort by time (earliest to latest)
+  if (aHasTime && bHasTime) {
+    return a.dueTime.localeCompare(b.dueTime);
+  }
+
+  // 4. Fallback for two un-timed tasks on the same date
+  return (a.cleanTitle || '').localeCompare(b.cleanTitle || '');
 }
 
 function TabButton({ active = false, onClick = () => {}, label = '' }) {
