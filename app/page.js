@@ -40,9 +40,10 @@ function LifeHQPage() {
   const [todayStr, setTodayStr] = useState('');
   const [tomorrowStr, setTomorrowStr] = useState('');
 
-  // Add Task Form State
+  // Add Task Form State (Now includes 'details')
   const [form, setForm] = useState({
     title: '',
+    details: '',
     category: 'Personal',
     priority: 'medium',
     due_date: '',
@@ -50,10 +51,11 @@ function LifeHQPage() {
     custom_days: 3,
   });
 
-  // Inline Edit Form State
+  // Inline Edit Form State (Now includes 'details')
   const [editingId, setEditingId] = useState(null);
   const [editForm, setEditForm] = useState({
     title: '',
+    details: '',
     category: 'Personal',
     priority: 'medium',
     due_date: '',
@@ -185,10 +187,16 @@ function LifeHQPage() {
 
   const normalizedItems = useMemo(
     () =>
-      items.map((i) => ({
-        ...i,
-        status: deriveStatus(i),
-      })),
+      items.map((i) => {
+        const meta = decodeTaskMeta(i.entry_type);
+        return {
+          ...i,
+          status: deriveStatus(i),
+          details: meta.details,
+          recurrenceType: meta.type,
+          recurrenceDays: meta.days,
+        };
+      }),
     [items, todayStr]
   );
 
@@ -280,7 +288,11 @@ function LifeHQPage() {
       setSaving(true);
       setError('');
 
-      const encodedRecurrence = encodeRecurrence(form.recurrence, form.custom_days);
+      const encodedMeta = encodeTaskMeta(
+        form.recurrence,
+        form.custom_days,
+        form.details
+      );
 
       await supabaseRequest('/rest/v1/tasks', {
         method: 'POST',
@@ -290,7 +302,7 @@ function LifeHQPage() {
             category: form.category || 'Personal',
             priority: form.priority,
             due_date: form.due_date || null,
-            entry_type: encodedRecurrence,
+            entry_type: encodedMeta,
             completed_at: null,
             status: 'open',
           },
@@ -300,6 +312,7 @@ function LifeHQPage() {
       setForm((f) => ({
         ...f,
         title: '',
+        details: '',
         recurrence: 'none',
       }));
 
@@ -312,10 +325,11 @@ function LifeHQPage() {
   }
 
   function startEdit(item) {
-    const parsed = decodeRecurrence(item.entry_type);
+    const parsed = decodeTaskMeta(item.entry_type);
     setEditingId(item.id);
     setEditForm({
       title: item.title || '',
+      details: parsed.details || '',
       category: item.category || 'Personal',
       priority: item.priority || 'medium',
       due_date: item.due_date || '',
@@ -329,9 +343,10 @@ function LifeHQPage() {
       setSaving(true);
       setError('');
 
-      const encodedRecurrence = encodeRecurrence(
+      const encodedMeta = encodeTaskMeta(
         editForm.recurrence,
-        editForm.custom_days
+        editForm.custom_days,
+        editForm.details
       );
 
       await supabaseRequest(`/rest/v1/tasks?id=eq.${id}`, {
@@ -341,7 +356,7 @@ function LifeHQPage() {
           category: editForm.category || null,
           priority: editForm.priority,
           due_date: editForm.due_date || null,
-          entry_type: encodedRecurrence,
+          entry_type: encodedMeta,
         }),
       });
 
@@ -369,7 +384,7 @@ function LifeHQPage() {
       });
 
       if (isCompleting) {
-        const parsed = decodeRecurrence(item.entry_type);
+        const parsed = decodeTaskMeta(item.entry_type);
         if (parsed.type !== 'none') {
           const nextDueDate = calculateNextDueDate(
             item.due_date || todayStr + 'T09:00',
@@ -384,7 +399,7 @@ function LifeHQPage() {
                 category: item.category || 'Personal',
                 priority: item.priority || 'medium',
                 due_date: nextDueDate,
-                entry_type: item.entry_type,
+                entry_type: item.entry_type, // Preserves both recurrence and details!
                 completed_at: null,
                 status: 'open',
               },
@@ -600,7 +615,12 @@ function LifeHQPage() {
                   >
                     <div>
                       <p className="font-medium text-zinc-200 line-through">{item.title}</p>
-                      <div className="mt-1 flex flex-wrap gap-2 text-xs text-zinc-400">
+                      {item.details && (
+                        <p className="mt-1 whitespace-pre-wrap text-xs text-zinc-400">
+                          {item.details}
+                        </p>
+                      )}
+                      <div className="mt-1 flex flex-wrap gap-2 text-xs text-zinc-500">
                         <span>{item.category || 'Personal'}</span>
                         <span>•</span>
                         <span>Completed: {formatDateTime(item.completed_at)}</span>
@@ -639,7 +659,7 @@ function LifeHQPage() {
                 </div>
               </section>
 
-              {/* Add Task Bar with Recurrence */}
+              {/* Add Task Bar with Details & Recurrence */}
               <section className="rounded-xl border border-emerald-950 bg-zinc-950/90 p-3.5">
                 <form
                   onSubmit={addItem}
@@ -672,6 +692,15 @@ function LifeHQPage() {
                     <option value="medium">Medium Priority</option>
                     <option value="high">High Priority</option>
                   </select>
+
+                  {/* Details / Notes Input Row */}
+                  <textarea
+                    rows={2}
+                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white placeholder-zinc-500 outline-none focus:border-emerald-500 sm:col-span-12"
+                    placeholder="Additional details or notes (optional)..."
+                    value={form.details}
+                    onChange={(e) => setForm((f) => ({ ...f, details: e.target.value }))}
+                  />
 
                   <input
                     type="datetime-local"
@@ -769,21 +798,21 @@ function LifeHQPage() {
                   <div className="divide-y divide-emerald-950/60">
                     {visibleItems.map((item) => {
                       const isOverdue = item.status === 'overdue';
-                      const rec = decodeRecurrence(item.entry_type);
 
                       return (
                         <div key={item.id} className="p-4">
                           {editingId === item.id ? (
                             <div className="grid grid-cols-1 gap-2 sm:grid-cols-6">
                               <input
-                                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm sm:col-span-3"
+                                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm text-white sm:col-span-3"
                                 value={editForm.title}
                                 onChange={(e) =>
                                   setEditForm((f) => ({ ...f, title: e.target.value }))
                                 }
+                                placeholder="Task title"
                               />
                               <select
-                                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm sm:col-span-2"
+                                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm text-white sm:col-span-2"
                                 value={editForm.category}
                                 onChange={(e) =>
                                   setEditForm((f) => ({ ...f, category: e.target.value }))
@@ -796,7 +825,7 @@ function LifeHQPage() {
                                 ))}
                               </select>
                               <select
-                                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm sm:col-span-1"
+                                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm text-white sm:col-span-1"
                                 value={editForm.priority}
                                 onChange={(e) =>
                                   setEditForm((f) => ({ ...f, priority: e.target.value }))
@@ -806,9 +835,21 @@ function LifeHQPage() {
                                 <option value="medium">Medium</option>
                                 <option value="high">High</option>
                               </select>
+
+                              {/* Details / Notes Field inside Edit Mode */}
+                              <textarea
+                                rows={2}
+                                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm text-white placeholder-zinc-500 sm:col-span-6"
+                                placeholder="Details or notes..."
+                                value={editForm.details}
+                                onChange={(e) =>
+                                  setEditForm((f) => ({ ...f, details: e.target.value }))
+                                }
+                              />
+
                               <input
                                 type="datetime-local"
-                                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm sm:col-span-3"
+                                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm text-white sm:col-span-3"
                                 value={editForm.due_date || ''}
                                 onChange={(e) =>
                                   setEditForm((f) => ({ ...f, due_date: e.target.value }))
@@ -832,7 +873,7 @@ function LifeHQPage() {
                                   type="number"
                                   min="1"
                                   max="365"
-                                  className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-sm sm:col-span-1"
+                                  className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-sm text-white sm:col-span-1"
                                   value={editForm.custom_days}
                                   onChange={(e) =>
                                     setEditForm((f) => ({
@@ -868,6 +909,14 @@ function LifeHQPage() {
                                 />
                                 <div>
                                   <p className="font-medium text-zinc-100">{item.title}</p>
+
+                                  {/* Render Task Details / Notes if present */}
+                                  {item.details && (
+                                    <p className="mt-1 whitespace-pre-wrap rounded border border-zinc-800/80 bg-zinc-900/60 px-2.5 py-1.5 text-xs text-zinc-300">
+                                      {item.details}
+                                    </p>
+                                  )}
+
                                   <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                                     <span className="rounded border border-emerald-800/80 bg-emerald-950/60 px-2 py-0.5 text-xs text-emerald-300">
                                       {item.category || 'Personal'}
@@ -880,11 +929,11 @@ function LifeHQPage() {
                                           : 'border-zinc-800 bg-zinc-900 text-zinc-300'
                                       }`}
                                     >
-                                      Due: {item.due_date ? item.due_date.replace('T', ' ') : 'No date'}
+                                      Due: {formatDueBadge(item.due_date, todayStr, tomorrowStr)}
                                     </span>
-                                    {rec.type !== 'none' && (
+                                    {item.recurrenceType !== 'none' && (
                                       <span className="rounded border border-purple-800/80 bg-purple-950/60 px-2 py-0.5 text-xs text-purple-300">
-                                        ↻ {formatRecurrenceLabel(rec.type, rec.days)}
+                                        ↻ {formatRecurrenceLabel(item.recurrenceType, item.recurrenceDays)}
                                       </span>
                                     )}
                                   </div>
@@ -928,16 +977,23 @@ function LifeHQPage() {
                           key={item.id}
                           className="flex items-center justify-between rounded-lg border border-purple-900/40 bg-purple-950/20 px-3 py-2"
                         >
-                          <div className="flex items-center gap-3">
+                          <div className="flex items-start gap-3">
                             <input
                               type="checkbox"
                               checked
                               onChange={() => toggleCompleted(item)}
-                              className="h-4 w-4 cursor-pointer accent-purple-500"
+                              className="mt-1 h-4 w-4 cursor-pointer accent-purple-500"
                             />
-                            <span className="text-sm text-purple-200 line-through">
-                              {item.title}
-                            </span>
+                            <div>
+                              <span className="text-sm text-purple-200 line-through">
+                                {item.title}
+                              </span>
+                              {item.details && (
+                                <p className="mt-0.5 text-xs text-purple-300/60">
+                                  {item.details}
+                                </p>
+                              )}
+                            </div>
                           </div>
                           <span className="text-xs text-purple-300/70">
                             {item.category || 'Personal'}
@@ -1234,21 +1290,54 @@ function ProgressRing({ percent = 0, done = 0, total = 0 }) {
   );
 }
 
-function encodeRecurrence(type, customDays) {
-  if (!type || type === 'none') return 'task';
-  if (type === 'custom') return `recur:custom:${Number(customDays) || 3}`;
-  return `recur:${type}`;
+// Safely packs both Recurrence settings AND Task Details into entry_type
+function encodeTaskMeta(recurrenceType, customDays, detailsText) {
+  const cleanDetails = (detailsText || '').trim();
+  const rec = recurrenceType || 'none';
+  const days = Number(customDays) || 3;
+
+  // If no details and no recurrence, keep standard 'task' label
+  if (!cleanDetails && rec === 'none') return 'task';
+
+  return JSON.stringify({
+    _meta: true,
+    r: rec,
+    d: days,
+    n: cleanDetails,
+  });
 }
 
-function decodeRecurrence(entryType) {
-  if (!entryType || !entryType.startsWith('recur:')) {
-    return { type: 'none', days: 3 };
+// Safely unpacks Recurrence settings AND Task Details from entry_type
+function decodeTaskMeta(entryType) {
+  if (!entryType || entryType === 'task') {
+    return { type: 'none', days: 3, details: '' };
   }
-  const parts = entryType.split(':');
-  if (parts[1] === 'custom') {
-    return { type: 'custom', days: Number(parts[2]) || 3 };
+
+  if (entryType.startsWith('{')) {
+    try {
+      const obj = JSON.parse(entryType);
+      if (obj && obj._meta) {
+        return {
+          type: obj.r || 'none',
+          days: Number(obj.d) || 3,
+          details: obj.n || '',
+        };
+      }
+    } catch {
+      // Fallback if not valid JSON
+    }
   }
-  return { type: parts[1] || 'none', days: 3 };
+
+  // Backward compatibility with previous 'recur:...' format
+  if (entryType.startsWith('recur:')) {
+    const parts = entryType.split(':');
+    if (parts[1] === 'custom') {
+      return { type: 'custom', days: Number(parts[2]) || 3, details: '' };
+    }
+    return { type: parts[1] || 'none', days: 3, details: '' };
+  }
+
+  return { type: 'none', days: 3, details: '' };
 }
 
 function formatRecurrenceLabel(type, days) {
@@ -1257,6 +1346,37 @@ function formatRecurrenceLabel(type, days) {
   if (type === 'monthly') return 'Monthly';
   if (type === 'custom') return `Every ${days || 3}d`;
   return 'One-time';
+}
+
+// Formats '2026-10-18T14:30' into 'Today • 2:30 PM' or 'Oct 18 • 2:30 PM'
+function formatDueBadge(dueStr, todayStr, tomorrowStr) {
+  if (!dueStr) return 'No date';
+
+  const datePart = dueStr.slice(0, 10);
+  const hasTime = dueStr.includes('T') && dueStr.length >= 16;
+  const timePart = hasTime ? dueStr.split('T')[1].slice(0, 5) : null;
+
+  let dateLabel = datePart;
+  if (datePart === todayStr) {
+    dateLabel = 'Today';
+  } else if (datePart === tomorrowStr) {
+    dateLabel = 'Tomorrow';
+  } else {
+    const [yyyy, mm, dd] = datePart.split('-').map(Number);
+    if (yyyy && mm && dd) {
+      const dt = new Date(yyyy, mm - 1, dd);
+      dateLabel = dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    }
+  }
+
+  if (!timePart) return dateLabel;
+
+  const [hhStr, minStr] = timePart.split(':');
+  let hh = Number(hhStr);
+  const ampm = hh >= 12 ? 'PM' : 'AM';
+  hh = hh % 12 || 12;
+
+  return `${dateLabel} • ${hh}:${minStr} ${ampm}`;
 }
 
 function calculateNextDueDate(currentDueStr, type, customDays) {
@@ -1301,7 +1421,12 @@ function capitalize(s) {
 function formatDateTime(iso) {
   if (!iso) return '—';
   const d = new Date(iso);
-  return d.toLocaleString();
+  return d.toLocaleString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
 }
 
 export default LifeHQPage;
