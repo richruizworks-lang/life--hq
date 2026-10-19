@@ -63,7 +63,7 @@ function LifeHQPage() {
     custom_days: 3,
   });
 
-  // Custom Side Lists UI State (Synced via Supabase description column)
+  // Custom Side Lists UI State (Synced via Supabase)
   const [activeListId, setActiveListId] = useState(null);
   const [newListTitle, setNewListTitle] = useState('');
   const [newListType, setNewListType] = useState('one-time'); // 'one-time' | 'recurring'
@@ -129,7 +129,7 @@ function LifeHQPage() {
       }
 
       const data = await supabaseRequest(
-        '/rest/v1/tasks?select=id,title,category,priority,due_date,entry_type,description,status,created_at,completed_at&order=due_date.asc.nullslast,created_at.desc'
+        '/rest/v1/tasks?select=id,title,category,priority,due_date,entry_type,status,created_at,completed_at&order=due_date.asc.nullslast,created_at.desc'
       );
 
       setRawItems(Array.isArray(data) ? data : []);
@@ -152,9 +152,10 @@ function LifeHQPage() {
       .sort((a, b) => (a.created_at > b.created_at ? 1 : -1))
       .map((row) => {
         let parsed = { listType: 'one-time', items: [] };
-        if (row.description) {
+        // We use category column to store the JSON for custom lists
+        if (row.category && row.category.startsWith('{')) {
           try {
-            const obj = JSON.parse(row.description);
+            const obj = JSON.parse(row.category);
             parsed = {
               listType: obj.listType || 'one-time',
               items: Array.isArray(obj.items)
@@ -185,7 +186,7 @@ function LifeHQPage() {
   const normalizedItems = useMemo(
     () =>
       items.map((i) => {
-        const meta = decodeTaskMeta(i.description);
+        const meta = decodeTaskMeta(i.entry_type);
         return {
           ...i,
           status: deriveStatus(i),
@@ -200,13 +201,16 @@ function LifeHQPage() {
   const availableCategories = useMemo(() => {
     const set = new Set(CATEGORIES);
     normalizedItems.forEach((i) => {
-      if (i.category) set.add(i.category);
+      // Ignore JSON metadata strings if accidentally placed in category
+      if (i.category && !i.category.startsWith('{')) set.add(i.category);
     });
     return Array.from(set);
   }, [normalizedItems]);
 
-  const matchesCategory = (item) =>
-    categoryFilter === 'All Categories' || item.category === categoryFilter;
+  const matchesCategory = (item) => {
+    if (categoryFilter === 'All Categories') return true;
+    return item.category === categoryFilter;
+  };
 
   const dueTodayItems = useMemo(
     () =>
@@ -299,8 +303,7 @@ function LifeHQPage() {
             category: form.category || 'Personal',
             priority: (form.priority || 'medium').toLowerCase(),
             due_date: form.due_date || null,
-            entry_type: 'task',
-            description: encodedMeta,
+            entry_type: encodedMeta,
             completed_at: null,
             status: 'open',
           },
@@ -323,12 +326,12 @@ function LifeHQPage() {
   }
 
   function startEdit(item) {
-    const parsed = decodeTaskMeta(item.description);
+    const parsed = decodeTaskMeta(item.entry_type);
     setEditingId(item.id);
     setEditForm({
       title: item.title || '',
       details: parsed.details || '',
-      category: item.category || 'Personal',
+      category: item.category && !item.category.startsWith('{') ? item.category : 'Personal',
       priority: (item.priority || 'medium').toLowerCase(),
       due_date: item.due_date || '',
       recurrence: parsed.type,
@@ -354,7 +357,7 @@ function LifeHQPage() {
           category: editForm.category || null,
           priority: (editForm.priority || 'medium').toLowerCase(),
           due_date: editForm.due_date || null,
-          description: encodedMeta,
+          entry_type: encodedMeta,
         }),
       });
 
@@ -382,7 +385,7 @@ function LifeHQPage() {
       });
 
       if (isCompleting) {
-        const parsed = decodeTaskMeta(item.description);
+        const parsed = decodeTaskMeta(item.entry_type);
         if (parsed.type !== 'none') {
           const nextDueDate = calculateNextDueDate(
             item.due_date || todayStr + 'T09:00',
@@ -397,8 +400,7 @@ function LifeHQPage() {
                 category: item.category || 'Personal',
                 priority: (item.priority || 'medium').toLowerCase(),
                 due_date: nextDueDate,
-                entry_type: 'task',
-                description: item.description,
+                entry_type: item.entry_type,
                 completed_at: null,
                 status: 'open',
               },
@@ -453,7 +455,7 @@ function LifeHQPage() {
       await supabaseRequest(`/rest/v1/tasks?id=eq.${listId}`, {
         method: 'PATCH',
         body: JSON.stringify({
-          description: JSON.stringify(payload),
+          category: JSON.stringify(payload),
         }),
       });
 
@@ -483,7 +485,7 @@ function LifeHQPage() {
           {
             title: newListTitle.trim(),
             entry_type: 'custom_list',
-            description: JSON.stringify(payload),
+            category: JSON.stringify(payload),
             priority: 'low',
             due_date: null,
             completed_at: null,
@@ -616,7 +618,7 @@ function LifeHQPage() {
                         </p>
                       )}
                       <div className="mt-1 flex flex-wrap gap-2 text-xs text-zinc-500">
-                        <span>{item.category || 'Personal'}</span>
+                        <span>{item.category && !item.category.startsWith('{') ? item.category : 'Personal'}</span>
                         <span>•</span>
                         <span>Completed: {formatDateTime(item.completed_at)}</span>
                       </div>
@@ -914,7 +916,7 @@ function LifeHQPage() {
 
                                   <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                                     <span className="rounded border border-emerald-800/80 bg-emerald-950/60 px-2 py-0.5 text-xs text-emerald-300">
-                                      {item.category || 'Personal'}
+                                      {item.category && !item.category.startsWith('{') ? item.category : 'Personal'}
                                     </span>
                                     <PriorityBadge priority={item.priority} />
                                     <span
@@ -991,7 +993,7 @@ function LifeHQPage() {
                             </div>
                           </div>
                           <span className="text-xs text-purple-300/70">
-                            {item.category || 'Personal'}
+                            {item.category && !item.category.startsWith('{') ? item.category : 'Personal'}
                           </span>
                         </div>
                       ))}
@@ -1269,7 +1271,7 @@ function encodeTaskMeta(recurrenceType, customDays, detailsText) {
   const rec = recurrenceType || 'none';
   const days = Number(customDays) || 3;
 
-  if (!cleanDetails && rec === 'none') return '';
+  if (!cleanDetails && rec === 'none') return 'task';
 
   return JSON.stringify({
     _meta: true,
@@ -1279,14 +1281,14 @@ function encodeTaskMeta(recurrenceType, customDays, detailsText) {
   });
 }
 
-function decodeTaskMeta(descText) {
-  if (!descText) {
+function decodeTaskMeta(entryType) {
+  if (!entryType || entryType === 'task') {
     return { type: 'none', days: 3, details: '' };
   }
 
-  if (descText.startsWith('{')) {
+  if (entryType.startsWith('{')) {
     try {
-      const obj = JSON.parse(descText);
+      const obj = JSON.parse(entryType);
       if (obj && obj._meta) {
         return {
           type: obj.r || 'none',
@@ -1299,7 +1301,7 @@ function decodeTaskMeta(descText) {
     }
   }
 
-  return { type: 'none', days: 3, details: descText };
+  return { type: 'none', days: 3, details: '' };
 }
 
 function formatRecurrenceLabel(type, days) {
