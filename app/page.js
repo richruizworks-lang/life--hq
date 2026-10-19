@@ -40,7 +40,7 @@ function LifeHQPage() {
   const [todayStr, setTodayStr] = useState('');
   const [tomorrowStr, setTomorrowStr] = useState('');
 
-  // Add Task Form State (Now includes 'details')
+  // Add Task Form State
   const [form, setForm] = useState({
     title: '',
     details: '',
@@ -51,7 +51,7 @@ function LifeHQPage() {
     custom_days: 3,
   });
 
-  // Inline Edit Form State (Now includes 'details')
+  // Inline Edit Form State
   const [editingId, setEditingId] = useState(null);
   const [editForm, setEditForm] = useState({
     title: '',
@@ -63,11 +63,10 @@ function LifeHQPage() {
     custom_days: 3,
   });
 
-  // Custom Side Lists UI State (Synced via Supabase)
+  // Custom Side Lists UI State (Synced via Supabase description column)
   const [activeListId, setActiveListId] = useState(null);
   const [newListTitle, setNewListTitle] = useState('');
-  const [newListRecurrence, setNewListRecurrence] = useState('none');
-  const [newListCustomDays, setNewListCustomDays] = useState(7);
+  const [newListType, setNewListType] = useState('one-time'); // 'one-time' | 'recurring'
   const [newItemText, setNewItemText] = useState('');
 
   // Initialize Local Dates on Mount
@@ -130,7 +129,7 @@ function LifeHQPage() {
       }
 
       const data = await supabaseRequest(
-        '/rest/v1/tasks?select=id,title,category,priority,due_date,entry_type,status,created_at,completed_at&order=due_date.asc.nullslast,created_at.desc'
+        '/rest/v1/tasks?select=id,title,category,priority,due_date,entry_type,description,status,created_at,completed_at&order=due_date.asc.nullslast,created_at.desc'
       );
 
       setRawItems(Array.isArray(data) ? data : []);
@@ -152,13 +151,12 @@ function LifeHQPage() {
       .filter((i) => i.entry_type === 'custom_list')
       .sort((a, b) => (a.created_at > b.created_at ? 1 : -1))
       .map((row) => {
-        let parsed = { recurrence: 'none', customDays: 7, items: [] };
-        if (row.category) {
+        let parsed = { listType: 'one-time', items: [] };
+        if (row.description) {
           try {
-            const obj = JSON.parse(row.category);
+            const obj = JSON.parse(row.description);
             parsed = {
-              recurrence: obj.recurrence || 'none',
-              customDays: obj.customDays || 7,
+              listType: obj.listType || 'one-time',
               items: Array.isArray(obj.items)
                 ? obj.items.map((it) =>
                     typeof it === 'string' ? { text: it, checked: false } : it
@@ -166,14 +164,13 @@ function LifeHQPage() {
                 : [],
             };
           } catch {
-            // Fallback if category wasn't JSON
+            // Fallback
           }
         }
         return {
           id: row.id,
           title: row.title || 'Untitled List',
-          recurrence: parsed.recurrence,
-          customDays: parsed.customDays,
+          listType: parsed.listType,
           items: parsed.items,
         };
       });
@@ -188,7 +185,7 @@ function LifeHQPage() {
   const normalizedItems = useMemo(
     () =>
       items.map((i) => {
-        const meta = decodeTaskMeta(i.entry_type);
+        const meta = decodeTaskMeta(i.description);
         return {
           ...i,
           status: deriveStatus(i),
@@ -300,9 +297,10 @@ function LifeHQPage() {
           {
             title: form.title.trim(),
             category: form.category || 'Personal',
-            priority: form.priority,
+            priority: (form.priority || 'medium').toLowerCase(),
             due_date: form.due_date || null,
-            entry_type: encodedMeta,
+            entry_type: 'task',
+            description: encodedMeta,
             completed_at: null,
             status: 'open',
           },
@@ -325,13 +323,13 @@ function LifeHQPage() {
   }
 
   function startEdit(item) {
-    const parsed = decodeTaskMeta(item.entry_type);
+    const parsed = decodeTaskMeta(item.description);
     setEditingId(item.id);
     setEditForm({
       title: item.title || '',
       details: parsed.details || '',
       category: item.category || 'Personal',
-      priority: item.priority || 'medium',
+      priority: (item.priority || 'medium').toLowerCase(),
       due_date: item.due_date || '',
       recurrence: parsed.type,
       custom_days: parsed.days,
@@ -354,9 +352,9 @@ function LifeHQPage() {
         body: JSON.stringify({
           title: editForm.title.trim(),
           category: editForm.category || null,
-          priority: editForm.priority,
+          priority: (editForm.priority || 'medium').toLowerCase(),
           due_date: editForm.due_date || null,
-          entry_type: encodedMeta,
+          description: encodedMeta,
         }),
       });
 
@@ -384,7 +382,7 @@ function LifeHQPage() {
       });
 
       if (isCompleting) {
-        const parsed = decodeTaskMeta(item.entry_type);
+        const parsed = decodeTaskMeta(item.description);
         if (parsed.type !== 'none') {
           const nextDueDate = calculateNextDueDate(
             item.due_date || todayStr + 'T09:00',
@@ -397,9 +395,10 @@ function LifeHQPage() {
               {
                 title: item.title,
                 category: item.category || 'Personal',
-                priority: item.priority || 'medium',
+                priority: (item.priority || 'medium').toLowerCase(),
                 due_date: nextDueDate,
-                entry_type: item.entry_type, // Preserves both recurrence and details!
+                entry_type: 'task',
+                description: item.description,
                 completed_at: null,
                 status: 'open',
               },
@@ -443,10 +442,7 @@ function LifeHQPage() {
     if (!target) return;
 
     const payload = {
-      recurrence:
-        updatedFields.recurrence !== undefined ? updatedFields.recurrence : target.recurrence,
-      customDays:
-        updatedFields.customDays !== undefined ? updatedFields.customDays : target.customDays,
+      listType: updatedFields.listType !== undefined ? updatedFields.listType : target.listType,
       items: updatedFields.items !== undefined ? updatedFields.items : target.items,
     };
 
@@ -457,7 +453,7 @@ function LifeHQPage() {
       await supabaseRequest(`/rest/v1/tasks?id=eq.${listId}`, {
         method: 'PATCH',
         body: JSON.stringify({
-          category: JSON.stringify(payload),
+          description: JSON.stringify(payload),
         }),
       });
 
@@ -473,8 +469,7 @@ function LifeHQPage() {
     if (!newListTitle.trim()) return;
 
     const payload = {
-      recurrence: newListRecurrence,
-      customDays: Number(newListCustomDays) || 7,
+      listType: newListType,
       items: [],
     };
 
@@ -487,10 +482,10 @@ function LifeHQPage() {
         body: JSON.stringify([
           {
             title: newListTitle.trim(),
-            category: JSON.stringify(payload),
+            entry_type: 'custom_list',
+            description: JSON.stringify(payload),
             priority: 'low',
             due_date: null,
-            entry_type: 'custom_list',
             completed_at: null,
             status: 'open',
           },
@@ -498,7 +493,7 @@ function LifeHQPage() {
       });
 
       setNewListTitle('');
-      setNewListRecurrence('none');
+      setNewListType('one-time');
       await loadItems();
 
       if (Array.isArray(created) && created[0]?.id) {
@@ -1021,7 +1016,7 @@ function LifeHQPage() {
                   )}
                 </div>
 
-                {/* Create New List Box with Recurrence Selector */}
+                {/* Create New List Box with One-Time / Recurring Selector */}
                 <div className="mb-4 space-y-2 rounded-lg border border-zinc-800/80 bg-zinc-900/40 p-3">
                   <div className="flex gap-2">
                     <input
@@ -1044,29 +1039,13 @@ function LifeHQPage() {
 
                   <div className="flex items-center gap-2">
                     <select
-                      value={newListRecurrence}
-                      onChange={(e) => setNewListRecurrence(e.target.value)}
+                      value={newListType}
+                      onChange={(e) => setNewListType(e.target.value)}
                       className="rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-300 outline-none focus:border-emerald-500 flex-1"
                     >
-                      {RECURRENCE_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          List Type: {opt.label}
-                        </option>
-                      ))}
+                      <option value="one-time">One-Time List</option>
+                      <option value="recurring">Recurring List</option>
                     </select>
-                    {newListRecurrence === 'custom' && (
-                      <div className="flex items-center gap-1">
-                        <input
-                          type="number"
-                          min="1"
-                          max="365"
-                          value={newListCustomDays}
-                          onChange={(e) => setNewListCustomDays(e.target.value)}
-                          className="w-14 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-xs text-white outline-none focus:border-emerald-500"
-                        />
-                        <span className="text-xs text-zinc-400">days</span>
-                      </div>
-                    )}
                   </div>
                 </div>
 
@@ -1087,11 +1066,9 @@ function LifeHQPage() {
                           >
                             <div>
                               <p className="font-medium text-emerald-300">{list.title}</p>
-                              {list.recurrence && list.recurrence !== 'none' && (
-                                <span className="mt-0.5 inline-block text-[11px] text-purple-300">
-                                  ↻ {formatRecurrenceLabel(list.recurrence, list.customDays)}
-                                </span>
-                              )}
+                              <span className="mt-0.5 inline-block text-[11px] text-purple-300">
+                                {list.listType === 'recurring' ? '↻ Recurring List' : '• One-Time List'}
+                              </span>
                             </div>
                             <span className="rounded bg-zinc-800 px-2 py-0.5 text-xs text-zinc-400">
                               {doneCount}/{list.items.length}
@@ -1108,19 +1085,16 @@ function LifeHQPage() {
                         <h3 className="font-semibold text-emerald-300">{activeList.title}</h3>
                         <div className="mt-1 flex items-center gap-2">
                           <select
-                            value={activeList.recurrence || 'none'}
+                            value={activeList.listType || 'one-time'}
                             onChange={(e) =>
                               syncCustomListToSupabase(activeList.id, {
-                                recurrence: e.target.value,
+                                listType: e.target.value,
                               })
                             }
                             className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[11px] text-purple-300 outline-none"
                           >
-                            {RECURRENCE_OPTIONS.map((opt) => (
-                              <option key={opt.value} value={opt.value}>
-                                ↻ {opt.label}
-                              </option>
-                            ))}
+                            <option value="one-time">• One-Time List</option>
+                            <option value="recurring">↻ Recurring List</option>
                           </select>
                         </div>
                       </div>
@@ -1235,8 +1209,8 @@ function TabButton({ active = false, onClick = () => {}, label = '' }) {
 function PriorityBadge({ priority = 'medium' }) {
   const styles = {
     high: 'border-red-900/80 bg-red-950/60 text-red-300',
-    medium: 'border-amber-900/80 bg-amber-950/60 text-amber-300',
-    low: 'border-zinc-700 bg-zinc-800 text-zinc-300',
+    medium: 'border-yellow-600/80 bg-yellow-950/60 text-yellow-300',
+    low: 'border-sky-700/80 bg-sky-950/60 text-sky-300',
   };
   return (
     <span
@@ -1290,14 +1264,12 @@ function ProgressRing({ percent = 0, done = 0, total = 0 }) {
   );
 }
 
-// Safely packs both Recurrence settings AND Task Details into entry_type
 function encodeTaskMeta(recurrenceType, customDays, detailsText) {
   const cleanDetails = (detailsText || '').trim();
   const rec = recurrenceType || 'none';
   const days = Number(customDays) || 3;
 
-  // If no details and no recurrence, keep standard 'task' label
-  if (!cleanDetails && rec === 'none') return 'task';
+  if (!cleanDetails && rec === 'none') return '';
 
   return JSON.stringify({
     _meta: true,
@@ -1307,15 +1279,14 @@ function encodeTaskMeta(recurrenceType, customDays, detailsText) {
   });
 }
 
-// Safely unpacks Recurrence settings AND Task Details from entry_type
-function decodeTaskMeta(entryType) {
-  if (!entryType || entryType === 'task') {
+function decodeTaskMeta(descText) {
+  if (!descText) {
     return { type: 'none', days: 3, details: '' };
   }
 
-  if (entryType.startsWith('{')) {
+  if (descText.startsWith('{')) {
     try {
-      const obj = JSON.parse(entryType);
+      const obj = JSON.parse(descText);
       if (obj && obj._meta) {
         return {
           type: obj.r || 'none',
@@ -1324,20 +1295,11 @@ function decodeTaskMeta(entryType) {
         };
       }
     } catch {
-      // Fallback if not valid JSON
+      // Fallback
     }
   }
 
-  // Backward compatibility with previous 'recur:...' format
-  if (entryType.startsWith('recur:')) {
-    const parts = entryType.split(':');
-    if (parts[1] === 'custom') {
-      return { type: 'custom', days: Number(parts[2]) || 3, details: '' };
-    }
-    return { type: parts[1] || 'none', days: 3, details: '' };
-  }
-
-  return { type: 'none', days: 3, details: '' };
+  return { type: 'none', days: 3, details: descText };
 }
 
 function formatRecurrenceLabel(type, days) {
@@ -1348,7 +1310,6 @@ function formatRecurrenceLabel(type, days) {
   return 'One-time';
 }
 
-// Formats '2026-10-18T14:30' into 'Today • 2:30 PM' or 'Oct 18 • 2:30 PM'
 function formatDueBadge(dueStr, todayStr, tomorrowStr) {
   if (!dueStr) return 'No date';
 
