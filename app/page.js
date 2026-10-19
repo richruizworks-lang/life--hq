@@ -13,6 +13,35 @@ const CATEGORIES = [
   'Finance',
 ];
 
+const RECURRENCE_OPTIONS = [
+  { value: 'none', label: 'One-time' },
+  { value: 'daily', label: 'Daily' },
+  { value: 'weekly', label: 'Weekly' },
+  { value: 'monthly', label: 'Monthly' },
+  { value: 'custom', label: 'Custom (Every X Days)' },
+];
+
+const DEFAULT_CUSTOM_LISTS = [
+  {
+    id: '1',
+    title: 'Groceries',
+    recurrence: 'none',
+    customDays: 7,
+    items: [
+      { text: 'BRKFST SSG PATTYS', checked: false },
+      { text: 'PAPER TOWELS', checked: false },
+      { text: 'GRACE SUSHI', checked: false },
+    ],
+  },
+  {
+    id: '2',
+    title: 'Wagner v Clemes Pre Trip',
+    recurrence: 'weekly',
+    customDays: 7,
+    items: [],
+  },
+];
+
 function LifeHQPage() {
   const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
   const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
@@ -38,7 +67,8 @@ function LifeHQPage() {
     category: 'Personal',
     priority: 'medium',
     due_date: '',
-    entry_type: 'task',
+    recurrence: 'none',
+    custom_days: 3,
   });
 
   // Inline Edit Form State
@@ -48,19 +78,20 @@ function LifeHQPage() {
     category: 'Personal',
     priority: 'medium',
     due_date: '',
-    entry_type: 'task',
+    recurrence: 'none',
+    custom_days: 3,
   });
 
-  // Custom Side Lists State (Folder / Selector Style)
-  const [customLists, setCustomLists] = useState([
-    { id: '1', title: 'Groceries', items: ['BRKFST SSG PATTYS', 'PAPER TOWELS', 'GRACE SUSHI'] },
-    { id: '2', title: 'Wagner v Clemes Pre Trip', items: [] },
-  ]);
+  // Custom Side Lists State (Folder / Selector Style + Recurrence + Checkboxes)
+  const [customLists, setCustomLists] = useState(DEFAULT_CUSTOM_LISTS);
+  const [listsLoaded, setListsLoaded] = useState(false);
   const [activeListId, setActiveListId] = useState(null);
   const [newListTitle, setNewListTitle] = useState('');
+  const [newListRecurrence, setNewListRecurrence] = useState('none');
+  const [newListCustomDays, setNewListCustomDays] = useState(7);
   const [newItemText, setNewItemText] = useState('');
 
-  // Initialize Local Dates Once on Mount
+  // Initialize Local Dates & Load Saved Side Lists on Mount
   useEffect(() => {
     const now = new Date();
     const tStr = toDateInputValue(now);
@@ -68,7 +99,42 @@ function LifeHQPage() {
     setTodayStr(tStr);
     setTomorrowStr(tmStr);
     setForm((f) => ({ ...f, due_date: tStr + 'T09:00' }));
+
+    try {
+      const saved = localStorage.getItem('rich_lifehq_custom_lists_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          // Upgrade any older string-only items to { text, checked } objects
+          const upgraded = parsed.map((list) => ({
+            ...list,
+            recurrence: list.recurrence || 'none',
+            customDays: list.customDays || 7,
+            items: Array.isArray(list.items)
+              ? list.items.map((it) =>
+                  typeof it === 'string' ? { text: it, checked: false } : it
+                )
+              : [],
+          }));
+          setCustomLists(upgraded);
+        }
+      }
+    } catch {
+      // Ignore localStorage errors
+    } finally {
+      setListsLoaded(true);
+    }
   }, []);
+
+  // Save Custom Side Lists to Browser Storage whenever they change
+  useEffect(() => {
+    if (!listsLoaded) return;
+    try {
+      localStorage.setItem('rich_lifehq_custom_lists_v1', JSON.stringify(customLists));
+    } catch {
+      // Ignore localStorage errors
+    }
+  }, [customLists, listsLoaded]);
 
   // Load Tasks from Supabase
   useEffect(() => {
@@ -172,7 +238,10 @@ function LifeHQPage() {
     () =>
       normalizedItems
         .filter(
-          (i) => i.status !== 'completed' && matchesCategory(i) && (i.due_date || '').startsWith(tomorrowStr)
+          (i) =>
+            i.status !== 'completed' &&
+            matchesCategory(i) &&
+            (i.due_date || '').startsWith(tomorrowStr)
         )
         .sort((a, b) => (a.due_date || '').localeCompare(b.due_date || '')),
     [normalizedItems, tomorrowStr, categoryFilter]
@@ -231,6 +300,8 @@ function LifeHQPage() {
       setSaving(true);
       setError('');
 
+      const encodedRecurrence = encodeRecurrence(form.recurrence, form.custom_days);
+
       await supabaseRequest('/rest/v1/tasks', {
         method: 'POST',
         body: JSON.stringify([
@@ -239,7 +310,7 @@ function LifeHQPage() {
             category: form.category || 'Personal',
             priority: form.priority,
             due_date: form.due_date || null,
-            entry_type: form.entry_type || 'task',
+            entry_type: encodedRecurrence,
             completed_at: null,
             status: 'open',
           },
@@ -249,6 +320,7 @@ function LifeHQPage() {
       setForm((f) => ({
         ...f,
         title: '',
+        recurrence: 'none',
       }));
 
       await loadItems();
@@ -260,13 +332,15 @@ function LifeHQPage() {
   }
 
   function startEdit(item) {
+    const parsed = decodeRecurrence(item.entry_type);
     setEditingId(item.id);
     setEditForm({
       title: item.title || '',
       category: item.category || 'Personal',
       priority: item.priority || 'medium',
       due_date: item.due_date || '',
-      entry_type: item.entry_type || 'task',
+      recurrence: parsed.type,
+      custom_days: parsed.days,
     });
   }
 
@@ -275,6 +349,11 @@ function LifeHQPage() {
       setSaving(true);
       setError('');
 
+      const encodedRecurrence = encodeRecurrence(
+        editForm.recurrence,
+        editForm.custom_days
+      );
+
       await supabaseRequest(`/rest/v1/tasks?id=eq.${id}`, {
         method: 'PATCH',
         body: JSON.stringify({
@@ -282,7 +361,7 @@ function LifeHQPage() {
           category: editForm.category || null,
           priority: editForm.priority,
           due_date: editForm.due_date || null,
-          entry_type: editForm.entry_type,
+          entry_type: encodedRecurrence,
         }),
       });
 
@@ -308,6 +387,32 @@ function LifeHQPage() {
           status: isCompleting ? 'completed' : 'open',
         }),
       });
+
+      // If completing a recurring task, automatically spawn the next occurrence!
+      if (isCompleting) {
+        const parsed = decodeRecurrence(item.entry_type);
+        if (parsed.type !== 'none') {
+          const nextDueDate = calculateNextDueDate(
+            item.due_date || todayStr + 'T09:00',
+            parsed.type,
+            parsed.days
+          );
+          await supabaseRequest('/rest/v1/tasks', {
+            method: 'POST',
+            body: JSON.stringify([
+              {
+                title: item.title,
+                category: item.category || 'Personal',
+                priority: item.priority || 'medium',
+                due_date: nextDueDate,
+                entry_type: item.entry_type,
+                completed_at: null,
+                status: 'open',
+              },
+            ]),
+          });
+        }
+      }
 
       await loadItems();
     } catch (e) {
@@ -343,10 +448,13 @@ function LifeHQPage() {
     const newList = {
       id: Date.now().toString(),
       title: newListTitle.trim(),
+      recurrence: newListRecurrence,
+      customDays: Number(newListCustomDays) || 7,
       items: [],
     };
     setCustomLists([...customLists, newList]);
     setNewListTitle('');
+    setNewListRecurrence('none');
     setActiveListId(newList.id);
   };
 
@@ -356,10 +464,36 @@ function LifeHQPage() {
     if (!val || !activeList) return;
     setCustomLists(
       customLists.map((l) =>
-        l.id === activeList.id ? { ...l, items: [...l.items, val] } : l
+        l.id === activeList.id
+          ? { ...l, items: [...l.items, { text: val, checked: false }] }
+          : l
       )
     );
     setNewItemText('');
+  };
+
+  // Toggle checkbox on an item inside a custom list
+  const handleToggleListItem = (listId, idx) => {
+    setCustomLists(
+      customLists.map((l) => {
+        if (l.id !== listId) return l;
+        const updated = l.items.map((it, i) =>
+          i === idx ? { ...it, checked: !it.checked } : it
+        );
+        return { ...l, items: updated };
+      })
+    );
+  };
+
+  // Reset all checkboxes on a recurring list for the new cycle
+  const handleResetListChecks = (listId) => {
+    setCustomLists(
+      customLists.map((l) => {
+        if (l.id !== listId) return l;
+        const resetItems = l.items.map((it) => ({ ...it, checked: false }));
+        return { ...l, items: resetItems };
+      })
+    );
   };
 
   return (
@@ -455,20 +589,21 @@ function LifeHQPage() {
                 </div>
               </section>
 
+              {/* Add Task Bar with Recurrence */}
               <section className="rounded-xl border border-emerald-950 bg-zinc-950/90 p-3.5">
                 <form
                   onSubmit={addItem}
                   className="grid grid-cols-1 gap-2.5 sm:grid-cols-12"
                 >
                   <input
-                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white placeholder-zinc-500 outline-none focus:border-emerald-500 sm:col-span-4"
+                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white placeholder-zinc-500 outline-none focus:border-emerald-500 sm:col-span-5"
                     placeholder="Add a task..."
                     value={form.title}
                     onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
                     required
                   />
                   <select
-                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500 sm:col-span-3"
+                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500 sm:col-span-4"
                     value={form.category}
                     onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
                   >
@@ -479,23 +614,55 @@ function LifeHQPage() {
                     ))}
                   </select>
                   <select
-                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500 sm:col-span-2"
+                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500 sm:col-span-3"
                     value={form.priority}
                     onChange={(e) => setForm((f) => ({ ...f, priority: e.target.value }))}
                   >
-                    <option value="low">Low</option>
-                    <option value="medium">Medium</option>
-                    <option value="high">High</option>
+                    <option value="low">Low Priority</option>
+                    <option value="medium">Medium Priority</option>
+                    <option value="high">High Priority</option>
                   </select>
+
                   <input
                     type="datetime-local"
-                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500 sm:col-span-2"
+                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500 sm:col-span-5"
                     value={form.due_date}
                     onChange={(e) => setForm((f) => ({ ...f, due_date: e.target.value }))}
                   />
+                  <select
+                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-emerald-300 outline-none focus:border-emerald-500 sm:col-span-4"
+                    value={form.recurrence}
+                    onChange={(e) => setForm((f) => ({ ...f, recurrence: e.target.value }))}
+                  >
+                    {RECURRENCE_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        Repeat: {opt.label}
+                      </option>
+                    ))}
+                  </select>
+
+                  {form.recurrence === 'custom' ? (
+                    <div className="flex items-center gap-1.5 sm:col-span-2">
+                      <input
+                        type="number"
+                        min="1"
+                        max="365"
+                        className="w-full rounded-md border border-zinc-800 bg-zinc-900/90 px-2.5 py-2 text-sm text-white outline-none focus:border-emerald-500"
+                        value={form.custom_days}
+                        onChange={(e) =>
+                          setForm((f) => ({ ...f, custom_days: e.target.value }))
+                        }
+                        placeholder="Days"
+                      />
+                      <span className="text-xs text-zinc-400">d</span>
+                    </div>
+                  ) : null}
+
                   <button
                     disabled={saving}
-                    className="rounded-md bg-emerald-500 px-4 py-2 text-sm font-semibold text-black transition hover:bg-emerald-400 disabled:opacity-50 sm:col-span-1"
+                    className={`rounded-md bg-emerald-500 px-4 py-2 text-sm font-semibold text-black transition hover:bg-emerald-400 disabled:opacity-50 ${
+                      form.recurrence === 'custom' ? 'sm:col-span-1' : 'sm:col-span-3'
+                    }`}
                     type="submit"
                   >
                     {saving ? '...' : 'Add'}
@@ -552,20 +719,21 @@ function LifeHQPage() {
                   <div className="divide-y divide-emerald-950/60">
                     {visibleItems.map((item) => {
                       const isOverdue = item.status === 'overdue';
+                      const rec = decodeRecurrence(item.entry_type);
 
                       return (
                         <div key={item.id} className="p-4">
                           {editingId === item.id ? (
-                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-5">
+                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-6">
                               <input
-                                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm sm:col-span-2"
+                                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm sm:col-span-3"
                                 value={editForm.title}
                                 onChange={(e) =>
                                   setEditForm((f) => ({ ...f, title: e.target.value }))
                                 }
                               />
                               <select
-                                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm"
+                                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm sm:col-span-2"
                                 value={editForm.category}
                                 onChange={(e) =>
                                   setEditForm((f) => ({ ...f, category: e.target.value }))
@@ -578,7 +746,7 @@ function LifeHQPage() {
                                 ))}
                               </select>
                               <select
-                                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm"
+                                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm sm:col-span-1"
                                 value={editForm.priority}
                                 onChange={(e) =>
                                   setEditForm((f) => ({ ...f, priority: e.target.value }))
@@ -590,13 +758,41 @@ function LifeHQPage() {
                               </select>
                               <input
                                 type="datetime-local"
-                                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm"
+                                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm sm:col-span-3"
                                 value={editForm.due_date || ''}
                                 onChange={(e) =>
                                   setEditForm((f) => ({ ...f, due_date: e.target.value }))
                                 }
                               />
-                              <div className="flex gap-2 sm:col-span-5">
+                              <select
+                                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm text-emerald-300 sm:col-span-2"
+                                value={editForm.recurrence}
+                                onChange={(e) =>
+                                  setEditForm((f) => ({ ...f, recurrence: e.target.value }))
+                                }
+                              >
+                                {RECURRENCE_OPTIONS.map((opt) => (
+                                  <option key={opt.value} value={opt.value}>
+                                    {opt.label}
+                                  </option>
+                                ))}
+                              </select>
+                              {editForm.recurrence === 'custom' && (
+                                <input
+                                  type="number"
+                                  min="1"
+                                  max="365"
+                                  className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-sm sm:col-span-1"
+                                  value={editForm.custom_days}
+                                  onChange={(e) =>
+                                    setEditForm((f) => ({
+                                      ...f,
+                                      custom_days: e.target.value,
+                                    }))
+                                  }
+                                />
+                              )}
+                              <div className="flex gap-2 sm:col-span-6">
                                 <button
                                   onClick={() => saveEdit(item.id)}
                                   className="rounded bg-emerald-500 px-3 py-1 text-xs font-semibold text-black hover:bg-emerald-400"
@@ -636,6 +832,11 @@ function LifeHQPage() {
                                     >
                                       Due: {item.due_date ? item.due_date.replace('T', ' ') : 'No date'}
                                     </span>
+                                    {rec.type !== 'none' && (
+                                      <span className="rounded border border-purple-800/80 bg-purple-950/60 px-2 py-0.5 text-xs text-purple-300">
+                                        ↻ {formatRecurrenceLabel(rec.type, rec.days)}
+                                      </span>
+                                    )}
                                   </div>
                                 </div>
                               </div>
@@ -714,22 +915,52 @@ function LifeHQPage() {
                   )}
                 </div>
 
-                <div className="mb-4 flex gap-2">
-                  <input
-                    className="rounded-md border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-sm text-white placeholder-zinc-500 outline-none focus:border-emerald-500 flex-1"
-                    placeholder="New list title..."
-                    value={newListTitle}
-                    onChange={(e) => setNewListTitle(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') handleCreateList();
-                    }}
-                  />
-                  <button
-                    onClick={handleCreateList}
-                    className="rounded-md bg-emerald-500 px-3.5 py-1.5 text-sm font-semibold text-black hover:bg-emerald-400"
-                  >
-                    Add
-                  </button>
+                {/* Create New List Box with Recurrence Selector */}
+                <div className="mb-4 space-y-2 rounded-lg border border-zinc-800/80 bg-zinc-900/40 p-3">
+                  <div className="flex gap-2">
+                    <input
+                      className="rounded-md border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-sm text-white placeholder-zinc-500 outline-none focus:border-emerald-500 flex-1"
+                      placeholder="New list title..."
+                      value={newListTitle}
+                      onChange={(e) => setNewListTitle(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleCreateList();
+                      }}
+                    />
+                    <button
+                      onClick={handleCreateList}
+                      className="rounded-md bg-emerald-500 px-3.5 py-1.5 text-sm font-semibold text-black hover:bg-emerald-400"
+                    >
+                      Add
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={newListRecurrence}
+                      onChange={(e) => setNewListRecurrence(e.target.value)}
+                      className="rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-300 outline-none focus:border-emerald-500 flex-1"
+                    >
+                      {RECURRENCE_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          List Type: {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                    {newListRecurrence === 'custom' && (
+                      <div className="flex items-center gap-1">
+                        <input
+                          type="number"
+                          min="1"
+                          max="365"
+                          value={newListCustomDays}
+                          onChange={(e) => setNewListCustomDays(e.target.value)}
+                          className="w-14 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-xs text-white outline-none focus:border-emerald-500"
+                        />
+                        <span className="text-xs text-zinc-400">days</span>
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 {!activeList ? (
@@ -737,42 +968,101 @@ function LifeHQPage() {
                     {customLists.length === 0 ? (
                       <p className="text-xs text-zinc-500">No custom lists created yet.</p>
                     ) : (
-                      customLists.map((list) => (
-                        <div
-                          key={list.id}
-                          onClick={() => setActiveListId(list.id)}
-                          className="flex cursor-pointer items-center justify-between rounded-lg border border-zinc-800 bg-zinc-900/50 p-3 transition hover:border-emerald-500 hover:bg-zinc-900"
-                        >
-                          <span className="font-medium text-emerald-300">{list.title}</span>
-                          <span className="rounded bg-zinc-800 px-2 py-0.5 text-xs text-zinc-400">
-                            {list.items.length} items
-                          </span>
-                        </div>
-                      ))
+                      customLists.map((list) => {
+                        const doneCount = list.items.filter((i) => i.checked).length;
+                        return (
+                          <div
+                            key={list.id}
+                            onClick={() => setActiveListId(list.id)}
+                            className="flex cursor-pointer items-center justify-between rounded-lg border border-zinc-800 bg-zinc-900/50 p-3 transition hover:border-emerald-500 hover:bg-zinc-900"
+                          >
+                            <div>
+                              <p className="font-medium text-emerald-300">{list.title}</p>
+                              {list.recurrence && list.recurrence !== 'none' && (
+                                <span className="mt-0.5 inline-block text-[11px] text-purple-300">
+                                  ↻ {formatRecurrenceLabel(list.recurrence, list.customDays)}
+                                </span>
+                              )}
+                            </div>
+                            <span className="rounded bg-zinc-800 px-2 py-0.5 text-xs text-zinc-400">
+                              {doneCount}/{list.items.length}
+                            </span>
+                          </div>
+                        );
+                      })
                     )}
                   </div>
                 ) : (
                   <div className="rounded-lg border border-emerald-800/80 bg-zinc-900/70 p-4">
-                    <div className="mb-3 flex items-center justify-between">
-                      <h3 className="font-semibold text-emerald-300">{activeList.title}</h3>
-                      <button
-                        onClick={() => {
-                          setCustomLists(customLists.filter((l) => l.id !== activeList.id));
-                          setActiveListId(null);
-                        }}
-                        className="text-xs text-red-400 hover:underline"
-                      >
-                        Delete List
-                      </button>
+                    <div className="mb-3 flex items-start justify-between gap-2">
+                      <div>
+                        <h3 className="font-semibold text-emerald-300">{activeList.title}</h3>
+                        <div className="mt-1 flex items-center gap-2">
+                          <select
+                            value={activeList.recurrence || 'none'}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setCustomLists(
+                                customLists.map((l) =>
+                                  l.id === activeList.id ? { ...l, recurrence: val } : l
+                                )
+                              );
+                            }}
+                            className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[11px] text-purple-300 outline-none"
+                          >
+                            {RECURRENCE_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                ↻ {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => handleResetListChecks(activeList.id)}
+                          className="rounded border border-emerald-800 bg-emerald-950/50 px-2 py-1 text-xs text-emerald-300 hover:bg-emerald-900/60"
+                          title="Uncheck all items for your next run"
+                        >
+                          Reset Checks
+                        </button>
+                        <button
+                          onClick={() => {
+                            setCustomLists(customLists.filter((l) => l.id !== activeList.id));
+                            setActiveListId(null);
+                          }}
+                          className="text-xs text-red-400 hover:underline"
+                        >
+                          Delete
+                        </button>
+                      </div>
                     </div>
 
                     <div className="mb-3 space-y-2 max-h-64 overflow-y-auto">
                       {activeList.items.length === 0 ? (
                         <p className="text-xs text-zinc-500">No items in this list yet.</p>
                       ) : (
-                        activeList.items.map((itemText, idx) => (
-                          <div key={idx} className="flex items-center justify-between text-sm text-zinc-200">
-                            <span>• {itemText}</span>
+                        activeList.items.map((itemObj, idx) => (
+                          <div
+                            key={idx}
+                            className="flex items-center justify-between rounded border border-zinc-800/60 bg-zinc-950/60 px-2.5 py-1.5 text-sm text-zinc-200"
+                          >
+                            <label className="flex cursor-pointer items-center gap-2.5 flex-1">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(itemObj.checked)}
+                                onChange={() => handleToggleListItem(activeList.id, idx)}
+                                className="h-4 w-4 cursor-pointer rounded border-zinc-700 accent-emerald-500"
+                              />
+                              <span
+                                className={
+                                  itemObj.checked ? 'text-zinc-500 line-through' : 'text-zinc-100'
+                                }
+                              >
+                                {itemObj.text}
+                              </span>
+                            </label>
                             <button
                               onClick={() => {
                                 const updatedItems = activeList.items.filter((_, i) => i !== idx);
@@ -782,7 +1072,7 @@ function LifeHQPage() {
                                   )
                                 );
                               }}
-                              className="text-xs text-zinc-600 hover:text-red-400"
+                              className="ml-2 text-xs text-zinc-600 hover:text-red-400"
                             >
                               ✕
                             </button>
@@ -794,7 +1084,7 @@ function LifeHQPage() {
                     <div className="flex gap-2">
                       <input
                         className="rounded border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-xs text-white placeholder-zinc-600 outline-none focus:border-emerald-500 flex-1"
-                        placeholder="Add item..."
+                        placeholder="Add item and press Enter..."
                         value={newItemText}
                         onChange={(e) => setNewItemText(e.target.value)}
                         onKeyDown={(e) => {
@@ -901,6 +1191,52 @@ function ProgressRing({ percent = 0, done = 0, total = 0 }) {
       </div>
     </div>
   );
+}
+
+// Helpers for encoding/decoding recurrence inside entry_type column
+function encodeRecurrence(type, customDays) {
+  if (!type || type === 'none') return 'task';
+  if (type === 'custom') return `recur:custom:${Number(customDays) || 3}`;
+  return `recur:${type}`;
+}
+
+function decodeRecurrence(entryType) {
+  if (!entryType || !entryType.startsWith('recur:')) {
+    return { type: 'none', days: 3 };
+  }
+  const parts = entryType.split(':');
+  if (parts[1] === 'custom') {
+    return { type: 'custom', days: Number(parts[2]) || 3 };
+  }
+  return { type: parts[1] || 'none', days: 3 };
+}
+
+function formatRecurrenceLabel(type, days) {
+  if (type === 'daily') return 'Daily';
+  if (type === 'weekly') return 'Weekly';
+  if (type === 'monthly') return 'Monthly';
+  if (type === 'custom') return `Every ${days || 3}d`;
+  return 'One-time';
+}
+
+function calculateNextDueDate(currentDueStr, type, customDays) {
+  const hasTime = currentDueStr && currentDueStr.includes('T');
+  const timePart = hasTime ? currentDueStr.split('T')[1].slice(0, 5) : '09:00';
+  const baseDateStr = currentDueStr ? currentDueStr.slice(0, 10) : toDateInputValue(new Date());
+  const [yyyy, mm, dd] = baseDateStr.split('-').map(Number);
+  const dt = new Date(yyyy, (mm || 1) - 1, dd || 1);
+
+  if (type === 'daily') {
+    dt.setDate(dt.getDate() + 1);
+  } else if (type === 'weekly') {
+    dt.setDate(dt.getDate() + 7);
+  } else if (type === 'monthly') {
+    dt.setMonth(dt.getMonth() + 1);
+  } else if (type === 'custom') {
+    dt.setDate(dt.getDate() + (Number(customDays) || 3));
+  }
+
+  return `${toDateInputValue(dt)}T${timePart}`;
 }
 
 function toDateInputValue(d) {
