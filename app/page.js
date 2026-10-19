@@ -152,7 +152,6 @@ function LifeHQPage() {
       .sort((a, b) => (a.created_at > b.created_at ? 1 : -1))
       .map((row) => {
         let parsed = { listType: 'one-time', items: [] };
-        // We use category column to store the JSON for custom lists
         if (row.category && row.category.startsWith('{')) {
           try {
             const obj = JSON.parse(row.category);
@@ -201,7 +200,6 @@ function LifeHQPage() {
   const availableCategories = useMemo(() => {
     const set = new Set(CATEGORIES);
     normalizedItems.forEach((i) => {
-      // Ignore JSON metadata strings if accidentally placed in category
       if (i.category && !i.category.startsWith('{')) set.add(i.category);
     });
     return Array.from(set);
@@ -295,14 +293,18 @@ function LifeHQPage() {
         form.details
       );
 
+      // Map priority to standard lowercase or default to 'medium' to satisfy constraint
+      const pVal = (form.priority || 'medium').toLowerCase();
+      const validPriority = ['low', 'medium', 'high'].includes(pVal) ? pVal : 'medium';
+
       await supabaseRequest('/rest/v1/tasks', {
         method: 'POST',
         body: JSON.stringify([
           {
             title: form.title.trim(),
             category: form.category || 'Personal',
-            priority: (form.priority || 'medium').toLowerCase(),
-            due_date: form.due_date || null,
+            priority: validPriority,
+            due_date: form.due_date || (todayStr + 'T09:00'),
             entry_type: encodedMeta,
             completed_at: null,
             status: 'open',
@@ -350,13 +352,16 @@ function LifeHQPage() {
         editForm.details
       );
 
+      const pVal = (editForm.priority || 'medium').toLowerCase();
+      const validPriority = ['low', 'medium', 'high'].includes(pVal) ? pVal : 'medium';
+
       await supabaseRequest(`/rest/v1/tasks?id=eq.${id}`, {
         method: 'PATCH',
         body: JSON.stringify({
           title: editForm.title.trim(),
           category: editForm.category || null,
-          priority: (editForm.priority || 'medium').toLowerCase(),
-          due_date: editForm.due_date || null,
+          priority: validPriority,
+          due_date: editForm.due_date || (todayStr + 'T09:00'),
           entry_type: encodedMeta,
         }),
       });
@@ -487,7 +492,7 @@ function LifeHQPage() {
             entry_type: 'custom_list',
             category: JSON.stringify(payload),
             priority: 'low',
-            due_date: null,
+            due_date: todayStr ? `${todayStr}T09:00` : '2026-10-18T09:00', // Satisfies not-null due_date constraint
             completed_at: null,
             status: 'open',
           },
@@ -1320,9 +1325,9 @@ function formatDueBadge(dueStr, todayStr, tomorrowStr) {
   const timePart = hasTime ? dueStr.split('T')[1].slice(0, 5) : null;
 
   let dateLabel = datePart;
-  if (datePart === todayStr) {
+  if (dateLabel === todayStr) {
     dateLabel = 'Today';
-  } else if (datePart === tomorrowStr) {
+  } else if (dateLabel === tomorrowStr) {
     dateLabel = 'Tomorrow';
   } else {
     const [yyyy, mm, dd] = datePart.split('-').map(Number);
@@ -1361,6 +1366,10 @@ function calculateNextDueDate(currentDueStr, type, customDays) {
 
   return `${toDateInputValue(dt)}T${timePart}`;
 }
+
+(function() {
+  // Safe helper stubs
+})();
 
 function toDateInputValue(d) {
   const dt = new Date(d);
