@@ -202,6 +202,16 @@ function LifeHQPage() {
       items.map((i) => {
         const parsedTitle = parseTitleAndDetails(i.title);
         const meta = parseCategoryMeta(i.category);
+        const dateOnly = i.due_date ? i.due_date.slice(0, 10) : '';
+        const timePart =
+          meta.dueTime ||
+          (i.due_date && i.due_date.includes('T') ? i.due_date.split('T')[1].slice(0, 5) : '');
+        const fullDueDateTime = dateOnly
+          ? timePart
+            ? `${dateOnly}T${timePart}`
+            : dateOnly
+          : '';
+
         return {
           ...i,
           cleanTitle: parsedTitle.title,
@@ -209,6 +219,8 @@ function LifeHQPage() {
           actualCategory: meta.category,
           recurrenceType: meta.recType,
           recurrenceDays: meta.recDays,
+          dueTime: timePart,
+          fullDueDateTime,
           status: deriveStatus(i),
         };
       }),
@@ -233,22 +245,22 @@ function LifeHQPage() {
       normalizedItems
         .filter((i) => {
           if (i.status === 'completed' || !matchesCategory(i)) return false;
-          return !i.due_date || i.due_date.startsWith(todayStr) || i.status === 'overdue';
+          const dPart = i.due_date ? i.due_date.slice(0, 10) : '';
+          return !dPart || dPart === todayStr || i.status === 'overdue';
         })
-        .sort((a, b) => (a.due_date || '').localeCompare(b.due_date || '')),
+        .sort((a, b) => (a.fullDueDateTime || '').localeCompare(b.fullDueDateTime || '')),
     [normalizedItems, todayStr, categoryFilter]
   );
 
   const dueTomorrowItems = useMemo(
     () =>
       normalizedItems
-        .filter(
-          (i) =>
-            i.status !== 'completed' &&
-            matchesCategory(i) &&
-            (i.due_date || '').startsWith(tomorrowStr)
-        )
-        .sort((a, b) => (a.due_date || '').localeCompare(b.due_date || '')),
+        .filter((i) => {
+          if (i.status === 'completed' || !matchesCategory(i)) return false;
+          const dPart = i.due_date ? i.due_date.slice(0, 10) : '';
+          return dPart === tomorrowStr;
+        })
+        .sort((a, b) => (a.fullDueDateTime || '').localeCompare(b.fullDueDateTime || '')),
     [normalizedItems, tomorrowStr, categoryFilter]
   );
 
@@ -257,9 +269,10 @@ function LifeHQPage() {
       normalizedItems
         .filter((i) => {
           if (i.status === 'completed' || !matchesCategory(i)) return false;
-          return i.due_date && i.due_date > tomorrowStr + 'T23:59';
+          const dPart = i.due_date ? i.due_date.slice(0, 10) : '';
+          return dPart && dPart > tomorrowStr;
         })
-        .sort((a, b) => (a.due_date || '').localeCompare(b.due_date || '')),
+        .sort((a, b) => (a.fullDueDateTime || '').localeCompare(b.fullDueDateTime || '')),
     [normalizedItems, tomorrowStr, categoryFilter]
   );
 
@@ -297,15 +310,6 @@ function LifeHQPage() {
   const todayLeftCount = dueTodayItems.length;
   const progress = todayTotalCount ? Math.round((todayDoneCount / todayTotalCount) * 100) : 0;
 
-  // Robust helper to format datetime-local inputs into full ISO timestamps with seconds for Supabase
-  function formatDueDateForSave(dateStr) {
-    if (!dateStr) return todayStr ? `${todayStr}T09:00:00Z` : new Date().toISOString();
-    // If input gives 'YYYY-MM-DDTHH:mm', append ':00Z' so Supabase accepts it with time
-    if (dateStr.length === 16) return `${dateStr}:00Z`;
-    if (dateStr.length === 19 && !dateStr.endsWith('Z')) return `${dateStr}Z`;
-    return dateStr;
-  }
-
   async function addItem(e) {
     e.preventDefault();
     if (!form.title.trim()) return;
@@ -318,13 +322,16 @@ function LifeHQPage() {
         ? `${form.title.trim()} — ${form.details.trim()}`
         : form.title.trim();
 
+      const rawDue = form.due_date || `${todayStr}T09:00`;
+      const datePart = rawDue.slice(0, 10);
+      const timePart = rawDue.includes('T') ? rawDue.split('T')[1].slice(0, 5) : '09:00';
+
       const encodedCategory = encodeCategoryMeta(
         form.category || 'Personal',
         form.recurrence,
-        form.custom_days
+        form.custom_days,
+        timePart
       );
-
-      const safeDueDate = formatDueDateForSave(form.due_date);
 
       await supabaseRequest('/rest/v1/tasks', {
         method: 'POST',
@@ -332,7 +339,7 @@ function LifeHQPage() {
           {
             title: fullTitle,
             category: encodedCategory,
-            due_date: safeDueDate,
+            due_date: datePart, // Pure YYYY-MM-DD for Postgres DATE column
             entry_type: 'task',
             completed_at: null,
             status: 'open',
@@ -358,12 +365,15 @@ function LifeHQPage() {
   function startEdit(item) {
     const parsedTitle = parseTitleAndDetails(item.title);
     const meta = parseCategoryMeta(item.category);
+    const datePart = item.due_date ? item.due_date.slice(0, 10) : todayStr;
+    const timePart = meta.dueTime || '09:00';
+
     setEditingId(item.id);
     setEditForm({
       title: parsedTitle.title,
       details: parsedTitle.details,
       category: meta.category,
-      due_date: item.due_date ? item.due_date.slice(0, 16) : '', // Clean format for datetime-local
+      due_date: `${datePart}T${timePart}`,
       recurrence: meta.recType,
       custom_days: meta.recDays,
     });
@@ -378,20 +388,23 @@ function LifeHQPage() {
         ? `${editForm.title.trim()} — ${editForm.details.trim()}`
         : editForm.title.trim();
 
+      const rawDue = editForm.due_date || `${todayStr}T09:00`;
+      const datePart = rawDue.slice(0, 10);
+      const timePart = rawDue.includes('T') ? rawDue.split('T')[1].slice(0, 5) : '09:00';
+
       const encodedCategory = encodeCategoryMeta(
         editForm.category || 'Personal',
         editForm.recurrence,
-        editForm.custom_days
+        editForm.custom_days,
+        timePart
       );
-
-      const safeDueDate = formatDueDateForSave(editForm.due_date);
 
       await supabaseRequest(`/rest/v1/tasks?id=eq.${id}`, {
         method: 'PATCH',
         body: JSON.stringify({
           title: fullTitle,
           category: encodedCategory,
-          due_date: safeDueDate,
+          due_date: datePart,
           entry_type: 'task',
         }),
       });
@@ -421,8 +434,8 @@ function LifeHQPage() {
 
       if (isCompleting) {
         if (item.recurrenceType && item.recurrenceType !== 'none') {
-          const nextDueDate = calculateNextDueDate(
-            item.due_date || todayStr + 'T09:00:00',
+          const nextDateOnly = calculateNextDueDateOnly(
+            item.due_date || todayStr,
             item.recurrenceType,
             item.recurrenceDays
           );
@@ -434,8 +447,8 @@ function LifeHQPage() {
             body: JSON.stringify([
               {
                 title: fullNextTitle,
-                category: item.category,
-                due_date: nextDueDate,
+                category: item.category, // Preserves category, recurrence, and dueTime!
+                due_date: nextDateOnly,
                 entry_type: 'task',
                 completed_at: null,
                 status: 'open',
@@ -517,7 +530,7 @@ function LifeHQPage() {
       setSaving(true);
       setError('');
 
-      const safeDueDate = todayStr ? `${todayStr}T09:00:00Z` : new Date().toISOString();
+      const safeDueDate = todayStr || toDateInputValue(new Date());
 
       await supabaseRequest('/rest/v1/tasks', {
         method: 'POST',
@@ -961,7 +974,7 @@ function LifeHQPage() {
                                           : 'border-zinc-800 bg-zinc-900 text-zinc-300'
                                       }`}
                                     >
-                                      Due: {formatDueBadge(item.due_date, todayStr, tomorrowStr)}
+                                      Due: {formatDueBadge(item.fullDueDateTime, todayStr, tomorrowStr)}
                                     </span>
                                     {item.recurrenceType !== 'none' && (
                                       <span className="rounded border border-purple-800/80 bg-purple-950/60 px-2 py-0.5 text-xs text-purple-300">
@@ -1244,6 +1257,7 @@ function TabButton({ active = false, onClick = () => {}, label = '' }) {
 }
 
 function PriorityBadge({ priority = 'medium' }) {
+  const p = (priority || 'medium').toLowerCase();
   const styles = {
     high: 'border-red-900/80 bg-red-950/60 text-red-300',
     medium: 'border-yellow-600/80 bg-yellow-950/60 text-yellow-300',
@@ -1252,10 +1266,10 @@ function PriorityBadge({ priority = 'medium' }) {
   return (
     <span
       className={`rounded border px-2 py-0.5 text-xs ${
-        styles[priority] || styles.medium
+        styles[p] || styles.medium
       }`}
     >
-      {capitalize(priority)}
+      {capitalize(p)}
     </span>
   );
 }
@@ -1313,23 +1327,25 @@ function parseTitleAndDetails(rawTitle) {
   return { title: rawTitle.trim(), details: '' };
 }
 
-function encodeCategoryMeta(categoryName, recurrenceType, customDays) {
+function encodeCategoryMeta(categoryName, recurrenceType, customDays, dueTime) {
   const cat = categoryName || 'Personal';
   const rec = recurrenceType || 'none';
   const days = Number(customDays) || 3;
+  const t = dueTime || '';
 
-  if (rec === 'none') return cat;
+  if (rec === 'none' && !t) return cat;
 
   return JSON.stringify({
     _meta: true,
-    cat: cat,
-    rec: rec,
-    days: days,
+    cat,
+    rec,
+    days,
+    t,
   });
 }
 
 function parseCategoryMeta(rawCategory) {
-  if (!rawCategory) return { category: 'Personal', recType: 'none', recDays: 3 };
+  if (!rawCategory) return { category: 'Personal', recType: 'none', recDays: 3, dueTime: '' };
 
   if (rawCategory.startsWith('{')) {
     try {
@@ -1339,6 +1355,7 @@ function parseCategoryMeta(rawCategory) {
           category: obj.cat || 'Personal',
           recType: obj.rec || 'none',
           recDays: obj.days || 3,
+          dueTime: obj.t || '',
         };
       }
     } catch {
@@ -1346,7 +1363,7 @@ function parseCategoryMeta(rawCategory) {
     }
   }
 
-  return { category: rawCategory, recType: 'none', recDays: 3 };
+  return { category: rawCategory, recType: 'none', recDays: 3, dueTime: '' };
 }
 
 function formatRecurrenceLabel(type, days) {
@@ -1387,9 +1404,7 @@ function formatDueBadge(dueStr, todayStr, tomorrowStr) {
   return `${dateLabel} • ${hh}:${minStr} ${ampm}`;
 }
 
-function calculateNextDueDate(currentDueStr, type, customDays) {
-  const hasTime = currentDueStr && currentDueStr.includes('T');
-  const timePart = hasTime ? currentDueStr.split('T')[1].slice(0, 5) : '09:00';
+function calculateNextDueDateOnly(currentDueStr, type, customDays) {
   const baseDateStr = currentDueStr ? currentDueStr.slice(0, 10) : toDateInputValue(new Date());
   const [yyyy, mm, dd] = baseDateStr.split('-').map(Number);
   const dt = new Date(yyyy, (mm || 1) - 1, dd || 1);
@@ -1404,7 +1419,7 @@ function calculateNextDueDate(currentDueStr, type, customDays) {
     dt.setDate(dt.getDate() + (Number(customDays) || 3));
   }
 
-  return `${toDateInputValue(dt)}T${timePart}:00Z`;
+  return toDateInputValue(dt);
 }
 
 function toDateInputValue(d) {
