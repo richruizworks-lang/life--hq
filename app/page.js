@@ -13,6 +13,16 @@ const CATEGORIES = [
   'Finance',
 ];
 
+const DEFAULT_LIST_GROUPS = [
+  'General',
+  'Work / Production',
+  'Travel',
+  'Drone / Gear',
+  'Broadcast',
+  'Home',
+  'Personal',
+];
+
 const ENTRY_TYPES = [
   { value: 'task', label: 'TASK' },
   { value: 'event', label: 'EVENT' },
@@ -42,9 +52,10 @@ function LifeHQPage() {
   const [activeTab, setActiveTab] = useState('today'); // 'today' | 'tomorrow' | 'rotw' | 'weekend' | 'nextweek' | 'later'
   const [categoryFilter, setCategoryFilter] = useState('All Categories');
 
-  // Date Strings & Boundaries
+  // Date & Live Time Strings
   const [todayStr, setTodayStr] = useState('');
   const [tomorrowStr, setTomorrowStr] = useState('');
+  const [nowTimeStr, setNowTimeStr] = useState('');
   const [dateBoundaries, setDateBoundaries] = useState({
     rotwEnd: '',
     weekendStart: '',
@@ -80,43 +91,60 @@ function LifeHQPage() {
     custom_days: 3,
   });
 
-  // Custom Side Lists UI State
+  // Custom Side Lists UI State (With Folder / Group Support)
   const [activeListId, setActiveListId] = useState(null);
   const [newListTitle, setNewListTitle] = useState('');
   const [newListType, setNewListType] = useState('one-time');
+  const [newListGroup, setNewListGroup] = useState('Work / Production');
+  const [customGroupInput, setCustomGroupInput] = useState('');
+  const [listGroupFilter, setListGroupFilter] = useState('All');
+  const [collapsedGroups, setCollapsedGroups] = useState({});
   const [newItemText, setNewItemText] = useState('');
 
-  // Initialize Local Dates and Boundaries on Mount
+  // Initialize Local Dates, Boundaries, and Live Clock on Mount
   useEffect(() => {
-    const now = new Date();
-    const tStr = toDateInputValue(now);
-    const tmStr = toDateInputValue(addDays(now, 1));
-    setTodayStr(tStr);
-    setTomorrowStr(tmStr);
-    setForm((f) => ({ ...f, due_date: tStr, due_time: '' }));
+    function updateClockAndDates() {
+      const now = new Date();
+      const tStr = toDateInputValue(now);
+      const tmStr = toDateInputValue(addDays(now, 1));
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
 
-    const dayOfWeek = now.getDay();
-    let rotwEndDate = new Date(now);
-    rotwEndDate.setDate(now.getDate() + 4);
+      setTodayStr(tStr);
+      setTomorrowStr(tmStr);
+      setNowTimeStr(`${hh}:${mm}`);
 
-    let saturday = new Date(now);
-    saturday.setDate(now.getDate() + (6 - dayOfWeek + 7) % 7);
-    if (dayOfWeek === 0) saturday.setDate(now.getDate() + 6);
-    let sunday = new Date(saturday);
-    sunday.setDate(saturday.getDate() + 1);
+      const dayOfWeek = now.getDay();
+      let rotwEndDate = new Date(now);
+      rotwEndDate.setDate(now.getDate() + 4);
 
-    let nextMon = new Date(saturday);
-    nextMon.setDate(saturday.getDate() + 2);
-    let nextSun = new Date(nextMon);
-    nextSun.setDate(nextMon.getDate() + 6);
+      let saturday = new Date(now);
+      saturday.setDate(now.getDate() + ((6 - dayOfWeek + 7) % 7));
+      if (dayOfWeek === 0) saturday.setDate(now.getDate() + 6);
+      let sunday = new Date(saturday);
+      sunday.setDate(saturday.getDate() + 1);
 
-    setDateBoundaries({
-      rotwEnd: toDateInputValue(rotwEndDate),
-      weekendStart: toDateInputValue(saturday),
-      weekendEnd: toDateInputValue(sunday),
-      nextWeekStart: toDateInputValue(nextMon),
-      nextWeekEnd: toDateInputValue(nextSun),
-    });
+      let nextMon = new Date(saturday);
+      nextMon.setDate(saturday.getDate() + 2);
+      let nextSun = new Date(nextMon);
+      nextSun.setDate(nextMon.getDate() + 6);
+
+      setDateBoundaries({
+        rotwEnd: toDateInputValue(rotwEndDate),
+        weekendStart: toDateInputValue(saturday),
+        weekendEnd: toDateInputValue(sunday),
+        nextWeekStart: toDateInputValue(nextMon),
+        nextWeekEnd: toDateInputValue(nextSun),
+      });
+    }
+
+    updateClockAndDates();
+    const initialNow = new Date();
+    setForm((f) => ({ ...f, due_date: toDateInputValue(initialNow), due_time: '' }));
+
+    // Tick every 30 seconds so tasks turn red the exact minute they become overdue
+    const timer = setInterval(updateClockAndDates, 30000);
+    return () => clearInterval(timer);
   }, []);
 
   // Load Tasks & Custom Lists from Supabase
@@ -208,11 +236,12 @@ function LifeHQPage() {
       })
       .sort((a, b) => (a.created_at > b.created_at ? 1 : -1))
       .map((row) => {
-        let parsed = { listType: 'one-time', items: [] };
+        let parsed = { listType: 'one-time', group: 'General', items: [] };
         try {
           const obj = JSON.parse(row.category);
           parsed = {
             listType: obj.listType || 'one-time',
+            group: obj.group || 'General',
             items: Array.isArray(obj.items)
               ? obj.items.map((it) =>
                   typeof it === 'string' ? { text: it, checked: false } : it
@@ -226,14 +255,47 @@ function LifeHQPage() {
           id: row.id,
           title: row.title || 'Untitled List',
           listType: parsed.listType,
+          group: parsed.group,
           items: parsed.items,
         };
       });
   }, [rawItems]);
 
-  function deriveStatus(item) {
+  // Collect all available list groups dynamically
+  const availableListGroups = useMemo(() => {
+    const set = new Set(DEFAULT_LIST_GROUPS);
+    customLists.forEach((l) => {
+      if (l.group) set.add(l.group);
+    });
+    return Array.from(set);
+  }, [customLists]);
+
+  // Group custom lists by folder/group name
+  const groupedCustomLists = useMemo(() => {
+    const filtered =
+      listGroupFilter === 'All'
+        ? customLists
+        : customLists.filter((l) => (l.group || 'General') === listGroupFilter);
+
+    const groups = {};
+    filtered.forEach((list) => {
+      const gName = list.group || 'General';
+      if (!groups[gName]) groups[gName] = [];
+      groups[gName].push(list);
+    });
+    return groups;
+  }, [customLists, listGroupFilter]);
+
+  // Check both date AND time to determine if task is overdue
+  function deriveStatus(item, extractedTime) {
     if (item.completed_at || item.status === 'completed') return 'completed';
-    if (todayStr && item.due_date && item.due_date.slice(0, 10) < todayStr) return 'overdue';
+    if (!todayStr || !item.due_date) return 'open';
+
+    const dPart = item.due_date.slice(0, 10);
+    if (dPart < todayStr) return 'overdue';
+    if (dPart === todayStr && extractedTime && nowTimeStr && extractedTime < nowTimeStr) {
+      return 'overdue';
+    }
     return 'open';
   }
 
@@ -262,10 +324,11 @@ function LifeHQPage() {
           recurrenceDays: meta.recDays,
           dueTime: timePart,
           fullDueDateTime,
-          status: deriveStatus(i),
+          status: deriveStatus(i, timePart),
         };
       }),
-    [items, todayStr]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [items, todayStr, nowTimeStr]
   );
 
   const availableCategories = useMemo(() => {
@@ -516,7 +579,7 @@ function LifeHQPage() {
         body: JSON.stringify({
           title: fullTitle,
           category: encodedCategory,
-          priority: priorityToSave, // Hardcoded strict capitalized check
+          priority: priorityToSave,
           due_date: datePart,
           entry_type: 'task',
         }),
@@ -598,7 +661,7 @@ function LifeHQPage() {
     }
   }
 
-  // --- SUPABASE-SYNCED CUSTOM LISTS FUNCTIONS ---
+  // --- SUPABASE-SYNCED CUSTOM LISTS FUNCTIONS (WITH FOLDERS / GROUPS) ---
 
   const activeList = customLists.find((l) => l.id === activeListId);
 
@@ -609,6 +672,7 @@ function LifeHQPage() {
     const payload = {
       _isCustomList: true,
       listType: updatedFields.listType !== undefined ? updatedFields.listType : target.listType,
+      group: updatedFields.group !== undefined ? updatedFields.group : target.group || 'General',
       items: updatedFields.items !== undefined ? updatedFields.items : target.items,
     };
 
@@ -634,9 +698,15 @@ function LifeHQPage() {
   async function handleCreateList() {
     if (!newListTitle.trim()) return;
 
+    const finalGroup =
+      newListGroup === '__custom__'
+        ? customGroupInput.trim() || 'General'
+        : newListGroup || 'General';
+
     const payload = {
       _isCustomList: true,
       listType: newListType,
+      group: finalGroup,
       items: [],
     };
 
@@ -652,6 +722,7 @@ function LifeHQPage() {
           {
             title: newListTitle.trim(),
             entry_type: 'task',
+            priority: 'Medium',
             category: JSON.stringify(payload),
             due_date: safeDueDate,
             completed_at: null,
@@ -662,6 +733,10 @@ function LifeHQPage() {
 
       setNewListTitle('');
       setNewListType('one-time');
+      if (newListGroup === '__custom__') {
+        setNewListGroup(finalGroup);
+        setCustomGroupInput('');
+      }
       await loadItems();
     } catch (e) {
       setError(e.message || 'Failed to create custom list');
@@ -718,6 +793,13 @@ function LifeHQPage() {
     if (!target) return;
     const resetItems = target.items.map((it) => ({ ...it, checked: false }));
     await syncCustomListToSupabase(listId, { items: resetItems });
+  }
+
+  function toggleGroupCollapse(groupName) {
+    setCollapsedGroups((prev) => ({
+      ...prev,
+      [groupName]: !prev[groupName],
+    }));
   }
 
   return (
@@ -1009,7 +1091,14 @@ function LifeHQPage() {
                       const isOverdue = item.status === 'overdue';
 
                       return (
-                        <div key={item.id} className="p-4">
+                        <div
+                          key={item.id}
+                          className={`p-4 transition ${
+                            isOverdue
+                              ? 'border-l-4 border-l-red-500 bg-red-950/35 shadow-[inset_0_0_25px_rgba(239,68,68,0.15)]'
+                              : ''
+                          }`}
+                        >
                           {editingId === item.id ? (
                             <div className="grid grid-cols-1 gap-2 sm:grid-cols-6">
                               <input
@@ -1022,7 +1111,7 @@ function LifeHQPage() {
                               />
 
                               <select
-                                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm text-amber-300 font-semibold sm:col-span-1.5"
+                                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm text-amber-300 font-semibold sm:col-span-1"
                                 value={editForm.entry_type}
                                 onChange={(e) =>
                                   setEditForm((f) => ({ ...f, entry_type: e.target.value }))
@@ -1036,7 +1125,7 @@ function LifeHQPage() {
                               </select>
 
                               <select
-                                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm text-white sm:col-span-1.5"
+                                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm text-white sm:col-span-1"
                                 value={editForm.category}
                                 onChange={(e) =>
                                   setEditForm((f) => ({ ...f, category: e.target.value }))
@@ -1154,28 +1243,47 @@ function LifeHQPage() {
                                   className="mt-1 h-4 w-4 cursor-pointer rounded border-zinc-700 accent-emerald-500"
                                 />
                                 <div>
-                                  <div className="flex items-center gap-2">
+                                  <div className="flex flex-wrap items-center gap-2">
                                     <span className="rounded bg-amber-500/10 border border-amber-500/30 px-1.5 py-0.5 text-[10px] font-bold text-amber-300 uppercase tracking-wider">
                                       {item.entryTypeTag}
                                     </span>
-                                    <p className="font-medium text-zinc-100">{item.cleanTitle}</p>
+                                    <p
+                                      className={`font-semibold ${
+                                        isOverdue ? 'text-red-200' : 'text-zinc-100'
+                                      }`}
+                                    >
+                                      {item.cleanTitle}
+                                    </p>
+
+                                    {/* OVERDUE SLACKING STATUS BADGE */}
+                                    {isOverdue && (
+                                      <span className="animate-pulse rounded-md border border-red-500 bg-red-600/90 px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-wide text-white shadow-[0_0_12px_rgba(239,68,68,0.6)]">
+                                        ⚠️ OVERDUE; YOU ARE SLACKING
+                                      </span>
+                                    )}
                                   </div>
 
                                   {item.details && (
-                                    <p className="mt-1 whitespace-pre-wrap rounded border border-zinc-800/80 bg-zinc-900/60 px-2.5 py-1.5 text-xs text-zinc-300">
+                                    <p
+                                      className={`mt-1 whitespace-pre-wrap rounded border px-2.5 py-1.5 text-xs ${
+                                        isOverdue
+                                          ? 'border-red-800/70 bg-red-950/50 text-red-200'
+                                          : 'border-zinc-800/80 bg-zinc-900/60 text-zinc-300'
+                                      }`}
+                                    >
                                       {item.details}
                                     </p>
                                   )}
 
-                                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
                                     <span className="rounded border border-emerald-800/80 bg-emerald-950/60 px-2 py-0.5 text-xs text-emerald-300">
                                       {item.actualCategory || 'Personal'}
                                     </span>
                                     <PriorityBadge priority={item.priority} />
                                     <span
-                                      className={`rounded border px-2 py-0.5 text-xs ${
+                                      className={`rounded border px-2 py-0.5 text-xs font-medium ${
                                         isOverdue
-                                          ? 'border-red-800 bg-red-950/60 text-red-300'
+                                          ? 'border-red-500 bg-red-950/90 text-red-200'
                                           : 'border-zinc-800 bg-zinc-900 text-zinc-300'
                                       }`}
                                     >
@@ -1261,7 +1369,7 @@ function LifeHQPage() {
               </section>
             </div>
 
-            {/* Right Side Column (Custom Lists) */}
+            {/* Right Side Column (Grouped Custom Lists) */}
             <div className="space-y-6">
               <section className="rounded-xl border border-emerald-950 bg-zinc-950/90 p-5 sticky top-6">
                 <div className="mb-4 flex items-center justify-between">
@@ -1271,11 +1379,12 @@ function LifeHQPage() {
                       onClick={() => setActiveListId(null)}
                       className="text-xs text-emerald-500 hover:underline"
                     >
-                      ← Back to Menu
+                      ← Back to Folders
                     </button>
                   )}
                 </div>
 
+                {/* Create New List Box with Group / Folder Selector */}
                 <div className="mb-4 space-y-2 rounded-lg border border-zinc-800/80 bg-zinc-900/40 p-3">
                   <div className="flex gap-2">
                     <input
@@ -1296,53 +1405,160 @@ function LifeHQPage() {
                     </button>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      value={newListGroup}
+                      onChange={(e) => setNewListGroup(e.target.value)}
+                      className="rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-emerald-300 outline-none focus:border-emerald-500"
+                    >
+                      {availableListGroups.map((grp) => (
+                        <option key={grp} value={grp}>
+                          📁 {grp}
+                        </option>
+                      ))}
+                      <option value="__custom__">+ New Folder/Group...</option>
+                    </select>
+
                     <select
                       value={newListType}
                       onChange={(e) => setNewListType(e.target.value)}
-                      className="rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-300 outline-none focus:border-emerald-500 flex-1"
+                      className="rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-300 outline-none focus:border-emerald-500"
                     >
                       <option value="one-time">One-Time List</option>
                       <option value="recurring">Recurring List</option>
                     </select>
                   </div>
+
+                  {newListGroup === '__custom__' && (
+                    <input
+                      className="w-full rounded border border-emerald-700 bg-zinc-950 px-2.5 py-1 text-xs text-white placeholder-zinc-500 outline-none"
+                      placeholder="Enter new folder/group name (e.g., Camping, Clients)..."
+                      value={customGroupInput}
+                      onChange={(e) => setCustomGroupInput(e.target.value)}
+                    />
+                  )}
                 </div>
 
                 {!activeList ? (
-                  <div className="space-y-2">
-                    {customLists.length === 0 ? (
-                      <p className="text-xs text-zinc-500">
-                        No custom lists created yet. Type a title above and hit Enter!
-                      </p>
-                    ) : (
-                      customLists.map((list) => {
-                        const doneCount = list.items.filter((i) => i.checked).length;
-                        return (
-                          <div
-                            key={list.id}
-                            onClick={() => setActiveListId(list.id)}
-                            className="flex cursor-pointer items-center justify-between rounded-lg border border-zinc-800 bg-zinc-900/50 p-3 transition hover:border-emerald-500 hover:bg-zinc-900"
-                          >
-                            <div>
-                              <p className="font-medium text-emerald-300">{list.title}</p>
-                              <span className="mt-0.5 inline-block text-[11px] text-purple-300">
-                                {list.listType === 'recurring' ? '↻ Recurring List' : '• One-Time List'}
-                              </span>
-                            </div>
-                            <span className="rounded bg-zinc-800 px-2 py-0.5 text-xs text-zinc-400">
-                              {doneCount}/{list.items.length}
-                            </span>
-                          </div>
-                        );
-                      })
+                  <div>
+                    {/* Quick Folder Filter Pills */}
+                    {customLists.length > 0 && (
+                      <div className="mb-3 flex flex-wrap gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setListGroupFilter('All')}
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition ${
+                            listGroupFilter === 'All'
+                              ? 'bg-emerald-500 text-black font-semibold'
+                              : 'border border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200'
+                          }`}
+                        >
+                          All
+                        </button>
+                        {Array.from(new Set(customLists.map((l) => l.group || 'General'))).map(
+                          (grp) => (
+                            <button
+                              key={grp}
+                              type="button"
+                              onClick={() => setListGroupFilter(grp)}
+                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition ${
+                                listGroupFilter === grp
+                                  ? 'bg-emerald-500 text-black font-semibold'
+                                  : 'border border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200'
+                              }`}
+                            >
+                              {grp}
+                            </button>
+                          )
+                        )}
+                      </div>
                     )}
+
+                    {/* Collapsible Folder Sections */}
+                    <div className="space-y-3">
+                      {customLists.length === 0 ? (
+                        <p className="text-xs text-zinc-500">
+                          No custom lists created yet. Pick a folder above, type a title, and hit Enter!
+                        </p>
+                      ) : (
+                        Object.entries(groupedCustomLists).map(([groupName, groupLists]) => {
+                          const isCollapsed = Boolean(collapsedGroups[groupName]);
+                          return (
+                            <div
+                              key={groupName}
+                              className="rounded-lg border border-zinc-800/90 bg-zinc-900/30 overflow-hidden"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => toggleGroupCollapse(groupName)}
+                                className="flex w-full items-center justify-between bg-zinc-900/90 px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-emerald-400 hover:bg-zinc-800/80"
+                              >
+                                <span className="flex items-center gap-1.5">
+                                  <span>{isCollapsed ? '📁' : '📂'}</span>
+                                  <span>{groupName}</span>
+                                </span>
+                                <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-400">
+                                  {groupLists.length}
+                                </span>
+                              </button>
+
+                              {!isCollapsed && (
+                                <div className="divide-y divide-zinc-800/60 p-2 space-y-1.5">
+                                  {groupLists.map((list) => {
+                                    const doneCount = list.items.filter((i) => i.checked).length;
+                                    return (
+                                      <div
+                                        key={list.id}
+                                        onClick={() => setActiveListId(list.id)}
+                                        className="flex cursor-pointer items-center justify-between rounded-md border border-zinc-800/60 bg-zinc-950/70 p-2.5 transition hover:border-emerald-500/80 hover:bg-zinc-900"
+                                      >
+                                        <div>
+                                          <p className="text-sm font-medium text-emerald-200">
+                                            {list.title}
+                                          </p>
+                                          <span className="mt-0.5 inline-block text-[10px] text-purple-300">
+                                            {list.listType === 'recurring'
+                                              ? '↻ Recurring List'
+                                              : '• One-Time List'}
+                                          </span>
+                                        </div>
+                                        <span className="rounded bg-zinc-800 px-2 py-0.5 text-xs text-zinc-400">
+                                          {doneCount}/{list.items.length}
+                                        </span>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
                   </div>
                 ) : (
                   <div className="rounded-lg border border-emerald-800/80 bg-zinc-900/70 p-4">
                     <div className="mb-3 flex items-start justify-between gap-2">
                       <div>
                         <h3 className="font-semibold text-emerald-300">{activeList.title}</h3>
-                        <div className="mt-1 flex items-center gap-2">
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                          {/* Change Folder/Group inside Active List */}
+                          <select
+                            value={activeList.group || 'General'}
+                            onChange={(e) =>
+                              syncCustomListToSupabase(activeList.id, {
+                                group: e.target.value,
+                              })
+                            }
+                            className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[11px] text-emerald-300 outline-none"
+                          >
+                            {availableListGroups.map((grp) => (
+                              <option key={grp} value={grp}>
+                                📁 {grp}
+                              </option>
+                            ))}
+                          </select>
+
                           <select
                             value={activeList.listType || 'one-time'}
                             onChange={(e) =>
@@ -1352,8 +1568,8 @@ function LifeHQPage() {
                             }
                             className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[11px] text-purple-300 outline-none"
                           >
-                            <option value="one-time">• One-Time List</option>
-                            <option value="recurring">↻ Recurring List</option>
+                            <option value="one-time">• One-Time</option>
+                            <option value="recurring">↻ Recurring</option>
                           </select>
                         </div>
                       </div>
@@ -1604,6 +1820,7 @@ function formatRecurrenceLabel(type, days) {
   return 'One-time';
 }
 
+// Updated Due Badge: Always shows the Day of the Week (e.g., "Thu, Oct 29 • 2:00 PM" or "Today (Mon) • 2:00 PM")
 function formatDueBadge(dueStr, todayStr, tomorrowStr) {
   if (!dueStr) return 'No date';
 
@@ -1611,17 +1828,25 @@ function formatDueBadge(dueStr, todayStr, tomorrowStr) {
   const hasTime = dueStr.includes('T') && dueStr.length >= 16;
   const timePart = hasTime ? dueStr.split('T')[1].slice(0, 5) : null;
 
-  let dateLabel = datePart;
-  if (dateLabel === todayStr) {
-    dateLabel = 'Today';
-  } else if (dateLabel === tomorrowStr) {
-    dateLabel = 'Tomorrow';
-  } else {
-    const [yyyy, mm, dd] = datePart.split('-').map(Number);
-    if (yyyy && mm && dd) {
-      const dt = new Date(yyyy, mm - 1, dd);
-      dateLabel = dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-    }
+  const [yyyy, mm, dd] = datePart.split('-').map(Number);
+  let weekday = '';
+  let formattedDate = datePart;
+
+  if (yyyy && mm && dd) {
+    const dt = new Date(yyyy, mm - 1, dd);
+    weekday = dt.toLocaleDateString('en-US', { weekday: 'short' });
+    formattedDate = dt.toLocaleDateString('en-US', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+    });
+  }
+
+  let dateLabel = formattedDate;
+  if (datePart === todayStr) {
+    dateLabel = weekday ? `Today (${weekday})` : 'Today';
+  } else if (datePart === tomorrowStr) {
+    dateLabel = weekday ? `Tomorrow (${weekday})` : 'Tomorrow';
   }
 
   if (!timePart) return dateLabel;
