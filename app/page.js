@@ -58,8 +58,8 @@ function LifeHQPage() {
     title: '',
     details: '',
     category: 'Personal',
-    entry_type: 'task', // TASK / EVENT / REMINDER
-    priority: 'medium',
+    entry_type: 'task',
+    priority: 'Medium',
     due_date: '',
     due_time: '',
     recurrence: 'none',
@@ -73,7 +73,7 @@ function LifeHQPage() {
     details: '',
     category: 'Personal',
     entry_type: 'task',
-    priority: 'medium',
+    priority: 'Medium',
     due_date: '',
     due_time: '',
     recurrence: 'none',
@@ -404,6 +404,14 @@ function LifeHQPage() {
   const todayLeftCount = dueTodayItems.length;
   const progress = todayTotalCount ? Math.round((todayDoneCount / todayTotalCount) * 100) : 0;
 
+  // Strict validator to guarantee database constraint compliance
+  function getStrictPriority(p) {
+    const val = (p || 'Medium').toLowerCase();
+    if (val === 'high') return 'High';
+    if (val === 'low') return 'Low';
+    return 'Medium';
+  }
+
   async function addItem(e) {
     e.preventDefault();
     if (!form.title.trim()) return;
@@ -427,8 +435,7 @@ function LifeHQPage() {
         timePart
       );
 
-      const pVal = (form.priority || 'medium').toLowerCase();
-      const validPriority = ['low', 'medium', 'high'].includes(pVal) ? pVal : 'medium';
+      const priorityToSave = getStrictPriority(form.priority);
 
       await supabaseRequest('/rest/v1/tasks', {
         method: 'POST',
@@ -436,9 +443,9 @@ function LifeHQPage() {
           {
             title: fullTitle,
             category: encodedCategory,
-            priority: validPriority, // Fixed priority bug
+            priority: priorityToSave,
             due_date: datePart,
-            entry_type: 'task', // Strict Supabase constraint
+            entry_type: 'task',
             completed_at: null,
             status: 'open',
           },
@@ -466,7 +473,7 @@ function LifeHQPage() {
     const meta = parseCategoryMeta(item.category);
     const datePart = item.due_date ? item.due_date.slice(0, 10) : todayStr;
     const timePart = meta.dueTime || '';
-    const currentPriority = (item.priority || 'medium').toLowerCase();
+    const currentPriority = getStrictPriority(item.priority);
 
     setEditingId(item.id);
     setEditForm({
@@ -474,7 +481,7 @@ function LifeHQPage() {
       details: parsedTitle.details,
       category: meta.category,
       entry_type: meta.entryType || 'task',
-      priority: ['low', 'medium', 'high'].includes(currentPriority) ? currentPriority : 'medium',
+      priority: currentPriority,
       due_date: datePart,
       due_time: timePart,
       recurrence: meta.recType,
@@ -502,15 +509,14 @@ function LifeHQPage() {
         timePart
       );
 
-      const pVal = (editForm.priority || 'medium').toLowerCase();
-      const validPriority = ['low', 'medium', 'high'].includes(pVal) ? pVal : 'medium';
+      const priorityToSave = getStrictPriority(editForm.priority);
 
       await supabaseRequest(`/rest/v1/tasks?id=eq.${id}`, {
         method: 'PATCH',
         body: JSON.stringify({
           title: fullTitle,
           category: encodedCategory,
-          priority: validPriority, // Fixed priority bug in edit mode
+          priority: priorityToSave, // Hardcoded strict capitalized check
           due_date: datePart,
           entry_type: 'task',
         }),
@@ -539,7 +545,6 @@ function LifeHQPage() {
         }),
       });
 
-      // True recurring logic: generates the next occurrence automatically based on interval
       if (isCompleting) {
         if (item.recurrenceType && item.recurrenceType !== 'none') {
           const nextDateOnly = calculateNextDueDateOnly(
@@ -556,7 +561,7 @@ function LifeHQPage() {
               {
                 title: fullNextTitle,
                 category: item.category,
-                priority: item.priority || 'medium',
+                priority: getStrictPriority(item.priority),
                 due_date: nextDateOnly,
                 entry_type: 'task',
                 completed_at: null,
@@ -813,7 +818,7 @@ function LifeHQPage() {
                 </div>
               </section>
 
-              {/* Add Task Bar with TASK/EVENT/REMINDER & Priority Selectors */}
+              {/* Add Task Bar */}
               <section className="rounded-xl border border-emerald-950 bg-zinc-950/90 p-3.5">
                 <form
                   onSubmit={addItem}
@@ -827,7 +832,6 @@ function LifeHQPage() {
                     required
                   />
 
-                  {/* Entry Type Selector: TASK / EVENT / REMINDER */}
                   <select
                     className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-amber-300 font-semibold outline-none focus:border-emerald-500 sm:col-span-3"
                     value={form.entry_type}
@@ -857,9 +861,9 @@ function LifeHQPage() {
                     value={form.priority}
                     onChange={(e) => setForm((f) => ({ ...f, priority: e.target.value }))}
                   >
-                    <option value="low">Low Priority</option>
-                    <option value="medium">Medium Priority</option>
-                    <option value="high">High Priority</option>
+                    <option value="Low">Low Priority</option>
+                    <option value="Medium">Medium Priority</option>
+                    <option value="High">High Priority</option>
                   </select>
 
                   <textarea
@@ -902,7 +906,6 @@ function LifeHQPage() {
                     value={form.recurrence}
                     onChange={(e) => setForm((f) => ({ ...f, recurrence: e.target.value }))}
                   >
-                    {ENTRY_TYPES.map}
                     {RECURRENCE_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
                         Repeat: {opt.label}
@@ -939,7 +942,7 @@ function LifeHQPage() {
                 </form>
               </section>
 
-              {/* TAB NAVIGATION: TODAY / TOMORROW / R.O.T.W. / WEEKEND / NEXT WEEK / LATER */}
+              {/* TAB NAVIGATION */}
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap gap-1.5">
                   <TabButton
@@ -1018,7 +1021,6 @@ function LifeHQPage() {
                                 placeholder="Title"
                               />
 
-                              {/* Edit Entry Type */}
                               <select
                                 className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm text-amber-300 font-semibold sm:col-span-1.5"
                                 value={editForm.entry_type}
@@ -1047,7 +1049,6 @@ function LifeHQPage() {
                                 ))}
                               </select>
 
-                              {/* Edit Priority Selector */}
                               <select
                                 className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm text-white sm:col-span-1"
                                 value={editForm.priority}
@@ -1055,9 +1056,9 @@ function LifeHQPage() {
                                   setEditForm((f) => ({ ...f, priority: e.target.value }))
                                 }
                               >
-                                <option value="low">Low</option>
-                                <option value="medium">Medium</option>
-                                <option value="high">High</option>
+                                <option value="Low">Low</option>
+                                <option value="Medium">Medium</option>
+                                <option value="High">High</option>
                               </select>
 
                               <textarea
@@ -1154,7 +1155,6 @@ function LifeHQPage() {
                                 />
                                 <div>
                                   <div className="flex items-center gap-2">
-                                    {/* Entry Type Tag Badge: TASK / EVENT / REMINDER */}
                                     <span className="rounded bg-amber-500/10 border border-amber-500/30 px-1.5 py-0.5 text-[10px] font-bold text-amber-300 uppercase tracking-wider">
                                       {item.entryTypeTag}
                                     </span>
@@ -1449,7 +1449,6 @@ function LifeHQPage() {
   );
 }
 
-// Comparator: Timed tasks at the top in chronological order; un-timed tasks shoved to the bottom
 function compareTasksByDateAndTime(a, b) {
   const aHasTime = Boolean(a.dueTime && a.dueTime.trim());
   const bHasTime = Boolean(b.dueTime && b.dueTime.trim());
@@ -1486,8 +1485,8 @@ function TabButton({ active = false, onClick = () => {}, label = '' }) {
   );
 }
 
-function PriorityBadge({ priority = 'medium' }) {
-  const p = (priority || 'medium').toLowerCase();
+function PriorityBadge({ priority = 'Medium' }) {
+  const p = (priority || 'Medium').toLowerCase();
   const styles = {
     high: 'border-red-900/80 bg-red-950/60 text-red-300',
     medium: 'border-yellow-600/80 bg-yellow-950/60 text-yellow-300',
@@ -1635,7 +1634,6 @@ function formatDueBadge(dueStr, todayStr, tomorrowStr) {
   return `${dateLabel} • ${hh}:${minStr} ${ampm}`;
 }
 
-// TRUE RECURRENCE CALCULATOR: Automatically calculates the next target date
 function calculateNextDueDateOnly(currentDueStr, type, customDays) {
   const baseDateStr = currentDueStr ? currentDueStr.slice(0, 10) : toDateInputValue(new Date());
   const [yyyy, mm, dd] = baseDateStr.split('-').map(Number);
