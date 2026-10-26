@@ -13,10 +13,16 @@ const CATEGORIES = [
   'Finance',
 ];
 
+const ENTRY_TYPES = [
+  { value: 'task', label: 'TASK' },
+  { value: 'event', label: 'EVENT' },
+  { value: 'reminder', label: 'REMINDER' },
+];
+
 const RECURRENCE_OPTIONS = [
   { value: 'none', label: 'One-time' },
-  { value: 'daily', label: 'Daily' },
-  { value: 'weekly', label: 'Weekly' },
+  { value: 'daily', label: 'Daily (Every Day)' },
+  { value: 'weekly', label: 'Weekly (Every 7 Days)' },
   { value: 'monthly', label: 'Monthly' },
   { value: 'custom', label: 'Custom (Every X Days)' },
 ];
@@ -33,18 +39,26 @@ function LifeHQPage() {
 
   // Navigation & Filtering State
   const [viewMode, setViewMode] = useState('today'); // 'today' | 'archive'
-  const [activeTab, setActiveTab] = useState('today'); // 'today' | 'tomorrow' | 'beyond'
+  const [activeTab, setActiveTab] = useState('today'); // 'today' | 'tomorrow' | 'rotw' | 'weekend' | 'nextweek' | 'later'
   const [categoryFilter, setCategoryFilter] = useState('All Categories');
 
-  // Date Strings
+  // Date Strings & Boundaries
   const [todayStr, setTodayStr] = useState('');
   const [tomorrowStr, setTomorrowStr] = useState('');
+  const [dateBoundaries, setDateBoundaries] = useState({
+    rotwEnd: '',
+    weekendStart: '',
+    weekendEnd: '',
+    nextWeekStart: '',
+    nextWeekEnd: '',
+  });
 
-  // Add Task Form State (Separated Date & Optional Time)
+  // Add Task Form State
   const [form, setForm] = useState({
     title: '',
     details: '',
     category: 'Personal',
+    entry_type: 'task', // TASK / EVENT / REMINDER
     priority: 'medium',
     due_date: '',
     due_time: '',
@@ -58,6 +72,7 @@ function LifeHQPage() {
     title: '',
     details: '',
     category: 'Personal',
+    entry_type: 'task',
     priority: 'medium',
     due_date: '',
     due_time: '',
@@ -68,10 +83,10 @@ function LifeHQPage() {
   // Custom Side Lists UI State
   const [activeListId, setActiveListId] = useState(null);
   const [newListTitle, setNewListTitle] = useState('');
-  const [newListType, setNewListType] = useState('one-time'); // 'one-time' | 'recurring'
+  const [newListType, setNewListType] = useState('one-time');
   const [newItemText, setNewItemText] = useState('');
 
-  // Initialize Local Dates on Mount
+  // Initialize Local Dates and Boundaries on Mount
   useEffect(() => {
     const now = new Date();
     const tStr = toDateInputValue(now);
@@ -79,6 +94,29 @@ function LifeHQPage() {
     setTodayStr(tStr);
     setTomorrowStr(tmStr);
     setForm((f) => ({ ...f, due_date: tStr, due_time: '' }));
+
+    const dayOfWeek = now.getDay();
+    let rotwEndDate = new Date(now);
+    rotwEndDate.setDate(now.getDate() + 4);
+
+    let saturday = new Date(now);
+    saturday.setDate(now.getDate() + (6 - dayOfWeek + 7) % 7);
+    if (dayOfWeek === 0) saturday.setDate(now.getDate() + 6);
+    let sunday = new Date(saturday);
+    sunday.setDate(saturday.getDate() + 1);
+
+    let nextMon = new Date(saturday);
+    nextMon.setDate(saturday.getDate() + 2);
+    let nextSun = new Date(nextMon);
+    nextSun.setDate(nextMon.getDate() + 6);
+
+    setDateBoundaries({
+      rotwEnd: toDateInputValue(rotwEndDate),
+      weekendStart: toDateInputValue(saturday),
+      weekendEnd: toDateInputValue(sunday),
+      nextWeekStart: toDateInputValue(nextMon),
+      nextWeekEnd: toDateInputValue(nextSun),
+    });
   }, []);
 
   // Load Tasks & Custom Lists from Supabase
@@ -219,6 +257,7 @@ function LifeHQPage() {
           cleanTitle: parsedTitle.title,
           details: parsedTitle.details,
           actualCategory: meta.category,
+          entryTypeTag: meta.entryType || 'task',
           recurrenceType: meta.recType,
           recurrenceDays: meta.recDays,
           dueTime: timePart,
@@ -242,6 +281,7 @@ function LifeHQPage() {
     return item.actualCategory === categoryFilter;
   };
 
+  // --- FILTERING LOGIC FOR TABS ---
   const dueTodayItems = useMemo(
     () =>
       normalizedItems
@@ -266,16 +306,62 @@ function LifeHQPage() {
     [normalizedItems, tomorrowStr, categoryFilter]
   );
 
-  const beyondTomorrowItems = useMemo(
+  const rotwItems = useMemo(
     () =>
       normalizedItems
         .filter((i) => {
           if (i.status === 'completed' || !matchesCategory(i)) return false;
           const dPart = i.due_date ? i.due_date.slice(0, 10) : '';
-          return dPart && dPart > tomorrowStr;
+          return (
+            dPart > tomorrowStr &&
+            dPart <= dateBoundaries.rotwEnd &&
+            dPart < dateBoundaries.weekendStart
+          );
         })
         .sort(compareTasksByDateAndTime),
-    [normalizedItems, tomorrowStr, categoryFilter]
+    [normalizedItems, tomorrowStr, dateBoundaries, categoryFilter]
+  );
+
+  const weekendItems = useMemo(
+    () =>
+      normalizedItems
+        .filter((i) => {
+          if (i.status === 'completed' || !matchesCategory(i)) return false;
+          const dPart = i.due_date ? i.due_date.slice(0, 10) : '';
+          return (
+            dPart >= dateBoundaries.weekendStart &&
+            dPart <= dateBoundaries.weekendEnd
+          );
+        })
+        .sort(compareTasksByDateAndTime),
+    [normalizedItems, dateBoundaries, categoryFilter]
+  );
+
+  const nextWeekItems = useMemo(
+    () =>
+      normalizedItems
+        .filter((i) => {
+          if (i.status === 'completed' || !matchesCategory(i)) return false;
+          const dPart = i.due_date ? i.due_date.slice(0, 10) : '';
+          return (
+            dPart >= dateBoundaries.nextWeekStart &&
+            dPart <= dateBoundaries.nextWeekEnd
+          );
+        })
+        .sort(compareTasksByDateAndTime),
+    [normalizedItems, dateBoundaries, categoryFilter]
+  );
+
+  const laterItems = useMemo(
+    () =>
+      normalizedItems
+        .filter((i) => {
+          if (i.status === 'completed' || !matchesCategory(i)) return false;
+          const dPart = i.due_date ? i.due_date.slice(0, 10) : '';
+          return dPart > dateBoundaries.nextWeekEnd;
+        })
+        .sort(compareTasksByDateAndTime),
+    [normalizedItems, dateBoundaries, categoryFilter]
   );
 
   const completedTodayItems = useMemo(
@@ -305,7 +391,13 @@ function LifeHQPage() {
       ? dueTodayItems
       : activeTab === 'tomorrow'
       ? dueTomorrowItems
-      : beyondTomorrowItems;
+      : activeTab === 'rotw'
+      ? rotwItems
+      : activeTab === 'weekend'
+      ? weekendItems
+      : activeTab === 'nextweek'
+      ? nextWeekItems
+      : laterItems;
 
   const todayTotalCount = dueTodayItems.length + completedTodayItems.length;
   const todayDoneCount = completedTodayItems.length;
@@ -329,10 +421,14 @@ function LifeHQPage() {
 
       const encodedCategory = encodeCategoryMeta(
         form.category || 'Personal',
+        form.entry_type || 'task',
         form.recurrence,
         form.custom_days,
         timePart
       );
+
+      const pVal = (form.priority || 'medium').toLowerCase();
+      const validPriority = ['low', 'medium', 'high'].includes(pVal) ? pVal : 'medium';
 
       await supabaseRequest('/rest/v1/tasks', {
         method: 'POST',
@@ -340,8 +436,9 @@ function LifeHQPage() {
           {
             title: fullTitle,
             category: encodedCategory,
+            priority: validPriority, // Fixed priority bug
             due_date: datePart,
-            entry_type: 'task',
+            entry_type: 'task', // Strict Supabase constraint
             completed_at: null,
             status: 'open',
           },
@@ -369,12 +466,15 @@ function LifeHQPage() {
     const meta = parseCategoryMeta(item.category);
     const datePart = item.due_date ? item.due_date.slice(0, 10) : todayStr;
     const timePart = meta.dueTime || '';
+    const currentPriority = (item.priority || 'medium').toLowerCase();
 
     setEditingId(item.id);
     setEditForm({
       title: parsedTitle.title,
       details: parsedTitle.details,
       category: meta.category,
+      entry_type: meta.entryType || 'task',
+      priority: ['low', 'medium', 'high'].includes(currentPriority) ? currentPriority : 'medium',
       due_date: datePart,
       due_time: timePart,
       recurrence: meta.recType,
@@ -396,16 +496,21 @@ function LifeHQPage() {
 
       const encodedCategory = encodeCategoryMeta(
         editForm.category || 'Personal',
+        editForm.entry_type || 'task',
         editForm.recurrence,
         editForm.custom_days,
         timePart
       );
+
+      const pVal = (editForm.priority || 'medium').toLowerCase();
+      const validPriority = ['low', 'medium', 'high'].includes(pVal) ? pVal : 'medium';
 
       await supabaseRequest(`/rest/v1/tasks?id=eq.${id}`, {
         method: 'PATCH',
         body: JSON.stringify({
           title: fullTitle,
           category: encodedCategory,
+          priority: validPriority, // Fixed priority bug in edit mode
           due_date: datePart,
           entry_type: 'task',
         }),
@@ -434,6 +539,7 @@ function LifeHQPage() {
         }),
       });
 
+      // True recurring logic: generates the next occurrence automatically based on interval
       if (isCompleting) {
         if (item.recurrenceType && item.recurrenceType !== 'none') {
           const nextDateOnly = calculateNextDueDateOnly(
@@ -450,6 +556,7 @@ function LifeHQPage() {
               {
                 title: fullNextTitle,
                 category: item.category,
+                priority: item.priority || 'medium',
                 due_date: nextDateOnly,
                 entry_type: 'task',
                 completed_at: null,
@@ -706,7 +813,7 @@ function LifeHQPage() {
                 </div>
               </section>
 
-              {/* Add Task Bar with Details, Separate Date & Optional Time */}
+              {/* Add Task Bar with TASK/EVENT/REMINDER & Priority Selectors */}
               <section className="rounded-xl border border-emerald-950 bg-zinc-950/90 p-3.5">
                 <form
                   onSubmit={addItem}
@@ -714,11 +821,25 @@ function LifeHQPage() {
                 >
                   <input
                     className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white placeholder-zinc-500 outline-none focus:border-emerald-500 sm:col-span-5"
-                    placeholder="Add a task..."
+                    placeholder="Add an entry..."
                     value={form.title}
                     onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
                     required
                   />
+
+                  {/* Entry Type Selector: TASK / EVENT / REMINDER */}
+                  <select
+                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-amber-300 font-semibold outline-none focus:border-emerald-500 sm:col-span-3"
+                    value={form.entry_type}
+                    onChange={(e) => setForm((f) => ({ ...f, entry_type: e.target.value }))}
+                  >
+                    {ENTRY_TYPES.map((et) => (
+                      <option key={et.value} value={et.value}>
+                        {et.label}
+                      </option>
+                    ))}
+                  </select>
+
                   <select
                     className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500 sm:col-span-4"
                     value={form.category}
@@ -730,6 +851,7 @@ function LifeHQPage() {
                       </option>
                     ))}
                   </select>
+
                   <select
                     className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500 sm:col-span-3"
                     value={form.priority}
@@ -740,7 +862,6 @@ function LifeHQPage() {
                     <option value="high">High Priority</option>
                   </select>
 
-                  {/* Details / Notes Input Row */}
                   <textarea
                     rows={2}
                     className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white placeholder-zinc-500 outline-none focus:border-emerald-500 sm:col-span-12"
@@ -749,7 +870,6 @@ function LifeHQPage() {
                     onChange={(e) => setForm((f) => ({ ...f, details: e.target.value }))}
                   />
 
-                  {/* Separate Date and Optional Time Pickers */}
                   <input
                     type="date"
                     className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500 sm:col-span-3"
@@ -782,6 +902,7 @@ function LifeHQPage() {
                     value={form.recurrence}
                     onChange={(e) => setForm((f) => ({ ...f, recurrence: e.target.value }))}
                   >
+                    {ENTRY_TYPES.map}
                     {RECURRENCE_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
                         Repeat: {opt.label}
@@ -818,22 +939,38 @@ function LifeHQPage() {
                 </form>
               </section>
 
+              {/* TAB NAVIGATION: TODAY / TOMORROW / R.O.T.W. / WEEKEND / NEXT WEEK / LATER */}
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-1.5">
                   <TabButton
                     active={activeTab === 'today'}
                     onClick={() => setActiveTab('today')}
-                    label="Due Today"
+                    label="Today"
                   />
                   <TabButton
                     active={activeTab === 'tomorrow'}
                     onClick={() => setActiveTab('tomorrow')}
-                    label="Due Tomorrow"
+                    label="Tomorrow"
                   />
                   <TabButton
-                    active={activeTab === 'beyond'}
-                    onClick={() => setActiveTab('beyond')}
-                    label="Beyond Tomorrow"
+                    active={activeTab === 'rotw'}
+                    onClick={() => setActiveTab('rotw')}
+                    label="R.O.T.W."
+                  />
+                  <TabButton
+                    active={activeTab === 'weekend'}
+                    onClick={() => setActiveTab('weekend')}
+                    label="Weekend"
+                  />
+                  <TabButton
+                    active={activeTab === 'nextweek'}
+                    onClick={() => setActiveTab('nextweek')}
+                    label="Next Week"
+                  />
+                  <TabButton
+                    active={activeTab === 'later'}
+                    onClick={() => setActiveTab('later')}
+                    label="Later"
                   />
                 </div>
 
@@ -856,13 +993,13 @@ function LifeHQPage() {
 
               <section className="rounded-xl border border-emerald-950 bg-zinc-950/90">
                 <div className="border-b border-emerald-950/80 px-4 py-3">
-                  <h2 className="text-sm font-semibold text-emerald-400">Open Tasks</h2>
+                  <h2 className="text-sm font-semibold text-emerald-400">Open Entries</h2>
                 </div>
 
                 {loading ? (
-                  <p className="p-4 text-sm text-zinc-400">Loading tasks...</p>
+                  <p className="p-4 text-sm text-zinc-400">Loading entries...</p>
                 ) : visibleItems.length === 0 ? (
-                  <p className="p-4 text-sm text-zinc-400">No open tasks in this view.</p>
+                  <p className="p-4 text-sm text-zinc-400">No open entries in this view.</p>
                 ) : (
                   <div className="divide-y divide-emerald-950/60">
                     {visibleItems.map((item) => {
@@ -878,10 +1015,26 @@ function LifeHQPage() {
                                 onChange={(e) =>
                                   setEditForm((f) => ({ ...f, title: e.target.value }))
                                 }
-                                placeholder="Task title"
+                                placeholder="Title"
                               />
+
+                              {/* Edit Entry Type */}
                               <select
-                                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm text-white sm:col-span-2"
+                                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm text-amber-300 font-semibold sm:col-span-1.5"
+                                value={editForm.entry_type}
+                                onChange={(e) =>
+                                  setEditForm((f) => ({ ...f, entry_type: e.target.value }))
+                                }
+                              >
+                                {ENTRY_TYPES.map((et) => (
+                                  <option key={et.value} value={et.value}>
+                                    {et.label}
+                                  </option>
+                                ))}
+                              </select>
+
+                              <select
+                                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm text-white sm:col-span-1.5"
                                 value={editForm.category}
                                 onChange={(e) =>
                                   setEditForm((f) => ({ ...f, category: e.target.value }))
@@ -893,6 +1046,8 @@ function LifeHQPage() {
                                   </option>
                                 ))}
                               </select>
+
+                              {/* Edit Priority Selector */}
                               <select
                                 className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm text-white sm:col-span-1"
                                 value={editForm.priority}
@@ -905,7 +1060,6 @@ function LifeHQPage() {
                                 <option value="high">High</option>
                               </select>
 
-                              {/* Details / Notes Field inside Edit Mode */}
                               <textarea
                                 rows={2}
                                 className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm text-white placeholder-zinc-500 sm:col-span-6"
@@ -999,9 +1153,14 @@ function LifeHQPage() {
                                   className="mt-1 h-4 w-4 cursor-pointer rounded border-zinc-700 accent-emerald-500"
                                 />
                                 <div>
-                                  <p className="font-medium text-zinc-100">{item.cleanTitle}</p>
+                                  <div className="flex items-center gap-2">
+                                    {/* Entry Type Tag Badge: TASK / EVENT / REMINDER */}
+                                    <span className="rounded bg-amber-500/10 border border-amber-500/30 px-1.5 py-0.5 text-[10px] font-bold text-amber-300 uppercase tracking-wider">
+                                      {item.entryTypeTag}
+                                    </span>
+                                    <p className="font-medium text-zinc-100">{item.cleanTitle}</p>
+                                  </div>
 
-                                  {/* Render Task Details / Notes if present */}
                                   {item.details && (
                                     <p className="mt-1 whitespace-pre-wrap rounded border border-zinc-800/80 bg-zinc-900/60 px-2.5 py-1.5 text-xs text-zinc-300">
                                       {item.details}
@@ -1060,7 +1219,7 @@ function LifeHQPage() {
                 </div>
                 <div className="p-4">
                   {completedTodayItems.length === 0 ? (
-                    <p className="text-sm text-zinc-400">No completed tasks yet.</p>
+                    <p className="text-sm text-zinc-400">No completed items yet.</p>
                   ) : (
                     <div className="space-y-2">
                       {completedTodayItems.map((item) => (
@@ -1076,9 +1235,14 @@ function LifeHQPage() {
                               className="mt-1 h-4 w-4 cursor-pointer accent-purple-500"
                             />
                             <div>
-                              <span className="text-sm text-purple-200 line-through">
-                                {item.cleanTitle}
-                              </span>
+                              <div className="flex items-center gap-2">
+                                <span className="rounded bg-purple-500/10 border border-purple-500/30 px-1.5 py-0.5 text-[9px] font-bold text-purple-300 uppercase">
+                                  {item.entryTypeTag}
+                                </span>
+                                <span className="text-sm text-purple-200 line-through">
+                                  {item.cleanTitle}
+                                </span>
+                              </div>
                               {item.details && (
                                 <p className="mt-0.5 text-xs text-purple-300/60">
                                   {item.details}
@@ -1097,7 +1261,7 @@ function LifeHQPage() {
               </section>
             </div>
 
-            {/* Right Side Column (Cloud-Synced Custom Lists Menu & Active View) */}
+            {/* Right Side Column (Custom Lists) */}
             <div className="space-y-6">
               <section className="rounded-xl border border-emerald-950 bg-zinc-950/90 p-5 sticky top-6">
                 <div className="mb-4 flex items-center justify-between">
@@ -1112,7 +1276,6 @@ function LifeHQPage() {
                   )}
                 </div>
 
-                {/* Create New List Box with One-Time / Recurring Selector */}
                 <div className="mb-4 space-y-2 rounded-lg border border-zinc-800/80 bg-zinc-900/40 p-3">
                   <div className="flex gap-2">
                     <input
@@ -1286,28 +1449,24 @@ function LifeHQPage() {
   );
 }
 
-// Custom comparator: Timed tasks at the top in chronological order; un-timed tasks shoved to the bottom
+// Comparator: Timed tasks at the top in chronological order; un-timed tasks shoved to the bottom
 function compareTasksByDateAndTime(a, b) {
   const aHasTime = Boolean(a.dueTime && a.dueTime.trim());
   const bHasTime = Boolean(b.dueTime && b.dueTime.trim());
 
-  // 1. If one has a timestamp and the other doesn't, timed task ALWAYS wins (goes to top)
   if (aHasTime && !bHasTime) return -1;
   if (!aHasTime && bHasTime) return 1;
 
-  // 2. Compare calendar dates first (e.g. overdue vs today, or beyond tomorrow dates)
   const aDate = a.due_date ? a.due_date.slice(0, 10) : '9999-12-31';
   const bDate = b.due_date ? b.due_date.slice(0, 10) : '9999-12-31';
   if (aDate !== bDate) {
     return aDate.localeCompare(bDate);
   }
 
-  // 3. If both have timestamps on the same date, sort by time (earliest to latest)
   if (aHasTime && bHasTime) {
     return a.dueTime.localeCompare(b.dueTime);
   }
 
-  // 4. Fallback for two un-timed tasks on the same date
   return (a.cleanTitle || '').localeCompare(b.cleanTitle || '');
 }
 
@@ -1315,9 +1474,9 @@ function TabButton({ active = false, onClick = () => {}, label = '' }) {
   return (
     <button
       onClick={onClick}
-      className={`rounded-md px-3.5 py-1.5 text-sm font-medium transition ${
+      className={`rounded-md px-3 py-1.5 text-xs sm:text-sm font-medium transition ${
         active
-          ? 'bg-emerald-500 text-black font-semibold'
+          ? 'bg-emerald-500 text-black font-semibold shadow'
           : 'border border-zinc-800 bg-zinc-900 text-emerald-400 hover:bg-zinc-800'
       }`}
       type="button"
@@ -1398,17 +1557,17 @@ function parseTitleAndDetails(rawTitle) {
   return { title: rawTitle.trim(), details: '' };
 }
 
-function encodeCategoryMeta(categoryName, recurrenceType, customDays, dueTime) {
+function encodeCategoryMeta(categoryName, entryType, recurrenceType, customDays, dueTime) {
   const cat = categoryName || 'Personal';
+  const et = entryType || 'task';
   const rec = recurrenceType || 'none';
   const days = Number(customDays) || 3;
   const t = dueTime || '';
 
-  if (rec === 'none' && !t) return cat;
-
   return JSON.stringify({
     _meta: true,
     cat,
+    et,
     rec,
     days,
     t,
@@ -1416,7 +1575,7 @@ function encodeCategoryMeta(categoryName, recurrenceType, customDays, dueTime) {
 }
 
 function parseCategoryMeta(rawCategory) {
-  if (!rawCategory) return { category: 'Personal', recType: 'none', recDays: 3, dueTime: '' };
+  if (!rawCategory) return { category: 'Personal', entryType: 'task', recType: 'none', recDays: 3, dueTime: '' };
 
   if (rawCategory.startsWith('{')) {
     try {
@@ -1424,6 +1583,7 @@ function parseCategoryMeta(rawCategory) {
       if (obj && obj._meta) {
         return {
           category: obj.cat || 'Personal',
+          entryType: obj.et || 'task',
           recType: obj.rec || 'none',
           recDays: obj.days || 3,
           dueTime: obj.t || '',
@@ -1434,7 +1594,7 @@ function parseCategoryMeta(rawCategory) {
     }
   }
 
-  return { category: rawCategory, recType: 'none', recDays: 3, dueTime: '' };
+  return { category: rawCategory, entryType: 'task', recType: 'none', recDays: 3, dueTime: '' };
 }
 
 function formatRecurrenceLabel(type, days) {
@@ -1475,6 +1635,7 @@ function formatDueBadge(dueStr, todayStr, tomorrowStr) {
   return `${dateLabel} • ${hh}:${minStr} ${ampm}`;
 }
 
+// TRUE RECURRENCE CALCULATOR: Automatically calculates the next target date
 function calculateNextDueDateOnly(currentDueStr, type, customDays) {
   const baseDateStr = currentDueStr ? currentDueStr.slice(0, 10) : toDateInputValue(new Date());
   const [yyyy, mm, dd] = baseDateStr.split('-').map(Number);
