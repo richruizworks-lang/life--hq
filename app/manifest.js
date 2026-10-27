@@ -9,12 +9,12 @@
     theme_color: "#10b981",
     icons: [
       {
-        src: "/icon",
+        src: "/custom-icon.png",
         sizes: "512x512",
         type: "image/png",
       },
       {
-        src: "/apple-icon",
+        src: "/apple-icon.png",
         sizes: "512x512",
         type: "image/png",
       },
