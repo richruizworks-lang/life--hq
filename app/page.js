@@ -2,6 +2,8 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 
+const GMAIL_USER = 'rich.ruiz.works@gmail.com';
+
 const CATEGORIES = [
   'Personal',
   'Personal Growth',
@@ -36,6 +38,15 @@ const RECURRENCE_OPTIONS = [
   { value: 'monthly', label: 'Monthly' },
   { value: 'custom', label: 'Custom (Every X Days)' },
 ];
+
+function buildGmailComposeUrl(subject = '', body = '', to = '') {
+  const base = `https://mail.google.com/mail/?view=cm&fs=1&authuser=${encodeURIComponent(GMAIL_USER)}`;
+  const params = [];
+  if (to) params.push(`to=${encodeURIComponent(to)}`);
+  if (subject) params.push(`su=${encodeURIComponent(subject)}`);
+  if (body) params.push(`body=${encodeURIComponent(body)}`);
+  return params.length > 0 ? `${base}&${params.join('&')}` : base;
+}
 
 function LifeHQPage() {
   const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
@@ -142,7 +153,6 @@ function LifeHQPage() {
     const initialNow = new Date();
     setForm((f) => ({ ...f, due_date: toDateInputValue(initialNow), due_time: '' }));
 
-    // Tick every 30 seconds so tasks turn red the exact minute they become overdue
     const timer = setInterval(updateClockAndDates, 30000);
     return () => clearInterval(timer);
   }, []);
@@ -802,6 +812,41 @@ function LifeHQPage() {
     }));
   }
 
+  // Generate pre-filled Gmail compose URL for a specific Task/Event/Reminder
+  function getTaskEmailUrl(item) {
+    const typeLabel = (item.entryTypeTag || 'task').toUpperCase();
+    const subject = `[Life HQ ${typeLabel}] ${item.cleanTitle}`;
+    const dueText = formatDueBadge(item.fullDueDateTime, todayStr, tomorrowStr);
+    const bodyLines = [
+      `${typeLabel}: ${item.cleanTitle}`,
+      `Category: ${item.actualCategory || 'Personal'}`,
+      `Priority: ${item.priority || 'Medium'}`,
+      `Due: ${dueText}`,
+    ];
+    if (item.details) {
+      bodyLines.push('', 'Details / Notes:', item.details);
+    }
+    return buildGmailComposeUrl(subject, bodyLines.join('\n'));
+  }
+
+  // Generate pre-filled Gmail compose URL for an entire Custom List
+  function getCustomListEmailUrl(list) {
+    const subject = `[Life HQ List] ${list.title} (${list.group || 'General'})`;
+    const itemLines =
+      list.items.length > 0
+        ? list.items.map((it) => `${it.checked ? '[x]' : '[ ]'} ${it.text}`)
+        : ['(No items in this list yet)'];
+    const bodyLines = [
+      `${list.title.toUpperCase()}`,
+      `Folder: ${list.group || 'General'} • ${
+        list.listType === 'recurring' ? 'Recurring List' : 'One-Time List'
+      }`,
+      '',
+      ...itemLines,
+    ];
+    return buildGmailComposeUrl(subject, bodyLines.join('\n'));
+  }
+
   return (
     <main className="min-h-screen bg-black text-zinc-100">
       <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
@@ -814,7 +859,16 @@ function LifeHQPage() {
               &ldquo;Focus on progress, not perfection.&rdquo;
             </p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href={buildGmailComposeUrl()}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-md border border-emerald-500/60 bg-emerald-950/50 px-3.5 py-1.5 text-sm font-semibold text-emerald-300 transition hover:bg-emerald-500 hover:text-black"
+              title={`Compose a new email in Gmail (${GMAIL_USER})`}
+            >
+              ✉️ Compose Email
+            </a>
             <button
               type="button"
               onClick={() => setViewMode('today')}
@@ -1234,7 +1288,7 @@ function LifeHQPage() {
                               </div>
                             </div>
                           ) : (
-                            <div className="flex items-start justify-between gap-4">
+                            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
                               <div className="flex items-start gap-3">
                                 <input
                                   type="checkbox"
@@ -1298,7 +1352,16 @@ function LifeHQPage() {
                                 </div>
                               </div>
 
-                              <div className="flex shrink-0 gap-1.5">
+                              <div className="flex shrink-0 items-center gap-1.5 self-end sm:self-start">
+                                <a
+                                  href={getTaskEmailUrl(item)}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="rounded border border-emerald-900/80 bg-emerald-950/40 px-2.5 py-1 text-xs text-emerald-300 hover:bg-emerald-800/50 hover:text-white"
+                                  title="Email this entry in Gmail"
+                                >
+                                  ✉️ Email
+                                </a>
                                 <button
                                   onClick={() => startEdit(item)}
                                   className="rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-300 hover:bg-zinc-800"
@@ -1538,56 +1601,65 @@ function LifeHQPage() {
                   </div>
                 ) : (
                   <div className="rounded-lg border border-emerald-800/80 bg-zinc-900/70 p-4">
-                    <div className="mb-3 flex items-start justify-between gap-2">
-                      <div>
+                    <div className="mb-3 flex flex-col gap-2">
+                      <div className="flex items-start justify-between gap-2">
                         <h3 className="font-semibold text-emerald-300">{activeList.title}</h3>
-                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                          {/* Change Folder/Group inside Active List */}
-                          <select
-                            value={activeList.group || 'General'}
-                            onChange={(e) =>
-                              syncCustomListToSupabase(activeList.id, {
-                                group: e.target.value,
-                              })
-                            }
-                            className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[11px] text-emerald-300 outline-none"
+                        <div className="flex items-center gap-1.5">
+                          <a
+                            href={getCustomListEmailUrl(activeList)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="rounded border border-emerald-800 bg-emerald-950/50 px-2 py-1 text-xs text-emerald-300 hover:bg-emerald-900/60"
+                            title="Email this checklist via Gmail"
                           >
-                            {availableListGroups.map((grp) => (
-                              <option key={grp} value={grp}>
-                                📁 {grp}
-                              </option>
-                            ))}
-                          </select>
-
-                          <select
-                            value={activeList.listType || 'one-time'}
-                            onChange={(e) =>
-                              syncCustomListToSupabase(activeList.id, {
-                                listType: e.target.value,
-                              })
-                            }
-                            className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[11px] text-purple-300 outline-none"
+                            ✉️ Email List
+                          </a>
+                          <button
+                            onClick={() => handleResetListChecks(activeList.id)}
+                            className="rounded border border-emerald-800 bg-emerald-950/50 px-2 py-1 text-xs text-emerald-300 hover:bg-emerald-900/60"
+                            title="Uncheck all items for your next run"
                           >
-                            <option value="one-time">• One-Time</option>
-                            <option value="recurring">↻ Recurring</option>
-                          </select>
+                            Reset Checks
+                          </button>
+                          <button
+                            onClick={() => handleDeleteCustomList(activeList.id)}
+                            className="text-xs text-red-400 hover:underline ml-1"
+                          >
+                            Delete
+                          </button>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2">
-                        <button
-                          onClick={() => handleResetListChecks(activeList.id)}
-                          className="rounded border border-emerald-800 bg-emerald-950/50 px-2 py-1 text-xs text-emerald-300 hover:bg-emerald-900/60"
-                          title="Uncheck all items for your next run"
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {/* Change Folder/Group inside Active List */}
+                        <select
+                          value={activeList.group || 'General'}
+                          onChange={(e) =>
+                            syncCustomListToSupabase(activeList.id, {
+                              group: e.target.value,
+                            })
+                          }
+                          className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[11px] text-emerald-300 outline-none"
                         >
-                          Reset Checks
-                        </button>
-                        <button
-                          onClick={() => handleDeleteCustomList(activeList.id)}
-                          className="text-xs text-red-400 hover:underline"
+                          {availableListGroups.map((grp) => (
+                            <option key={grp} value={grp}>
+                              📁 {grp}
+                            </option>
+                          ))}
+                        </select>
+
+                        <select
+                          value={activeList.listType || 'one-time'}
+                          onChange={(e) =>
+                            syncCustomListToSupabase(activeList.id, {
+                              listType: e.target.value,
+                            })
+                          }
+                          className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[11px] text-purple-300 outline-none"
                         >
-                          Delete
-                        </button>
+                          <option value="one-time">• One-Time</option>
+                          <option value="recurring">↻ Recurring</option>
+                        </select>
                       </div>
                     </div>
 
@@ -1820,7 +1892,6 @@ function formatRecurrenceLabel(type, days) {
   return 'One-time';
 }
 
-// Updated Due Badge: Always shows the Day of the Week (e.g., "Thu, Oct 29 • 2:00 PM" or "Today (Mon) • 2:00 PM")
 function formatDueBadge(dueStr, todayStr, tomorrowStr) {
   if (!dueStr) return 'No date';
 
