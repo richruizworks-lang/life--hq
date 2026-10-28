@@ -64,7 +64,7 @@ function buildGoogleCalendarEventUrl(item, todayStr) {
     detailsLines.push('', item.details);
   }
 
-  const datePart = item.due_date ? item.due_date.slice(0, 10) : todayStr || toDateInputValue(new Date());
+  const datePart = item.due_date ? item.due_date.slice(0, 10) : todayStr || '';
   const cleanDate = datePart.replace(/-/g, '');
   let datesParam = '';
 
@@ -77,7 +77,7 @@ function buildGoogleCalendarEventUrl(item, todayStr) {
     datesParam = `${cleanDate}T${startH}${startM}00/${cleanDate}T${endH}${startM}00`;
   } else {
     const [yyyy, mm, dd] = datePart.split('-').map(Number);
-    const nextDay = toDateInputValue(new Date(yyyy, (mm || 1) - 1, (dd || 1) + 1)).replace(/-/g, '');
+    const nextDay = yyyy && mm && dd ? toDateInputValue(new Date(yyyy, mm - 1, dd + 1)).replace(/-/g, '') : cleanDate;
     datesParam = `${cleanDate}/${nextDay}`;
   }
 
@@ -504,7 +504,7 @@ function LifeHQPage() {
       .sort((a, b) => (a.completed_at < b.completed_at ? 1 : -1));
   }, [normalizedItems, todayStr, categoryFilter]);
 
-  // --- BUILT-IN CALENDAR GRID DATA ---
+  // --- BUILT-IN CALENDAR GRID DATA (SSR SAFE) ---
   const itemsByDateMap = useMemo(() => {
     const map = {};
     normalizedItems.forEach((item) => {
@@ -520,11 +520,10 @@ function LifeHQPage() {
     return map;
   }, [normalizedItems, todayStr, categoryFilter]);
 
-  const activeCalDate = calendarMonthDate || new Date();
-
   const calendarCells = useMemo(() => {
-    const year = activeCalDate.getFullYear();
-    const month = activeCalDate.getMonth();
+    const d = calendarMonthDate ? new Date(calendarMonthDate) : new Date(2026, 9, 1);
+    const year = d.getFullYear();
+    const month = d.getMonth();
     const firstDayIndex = new Date(year, month, 1).getDay();
     const daysInMonth = new Date(year, month + 1, 0).getDate();
     const prevMonthDays = new Date(year, month, 0).getDate();
@@ -542,16 +541,16 @@ function LifeHQPage() {
     }
 
     // Current month days
-    for (let d = 1; d <= daysInMonth; d++) {
-      const dt = new Date(year, month, d);
+    for (let dayNum = 1; dayNum <= daysInMonth; dayNum++) {
+      const dt = new Date(year, month, dayNum);
       cells.push({
         dateStr: toDateInputValue(dt),
-        dayNumber: d,
+        dayNumber: dayNum,
         inCurrentMonth: true,
       });
     }
 
-    // Trailing days to complete 6 rows (42 cells) or 5 rows (35 cells)
+    // Trailing days to complete grid
     const totalNeeded = cells.length > 35 ? 42 : 35;
     let nextMonthDay = 1;
     while (cells.length < totalNeeded) {
@@ -564,7 +563,7 @@ function LifeHQPage() {
     }
 
     return cells;
-  }, [activeCalDate]);
+  }, [calendarMonthDate]);
 
   const selectedDayItems = useMemo(() => {
     const target = selectedCalendarDate || todayStr;
@@ -962,14 +961,14 @@ function LifeHQPage() {
   // Calendar Month Navigation Helpers
   function goToPrevMonth() {
     setCalendarMonthDate((prev) => {
-      const d = prev || new Date();
+      const d = prev ? new Date(prev) : new Date();
       return new Date(d.getFullYear(), d.getMonth() - 1, 1);
     });
   }
 
   function goToNextMonth() {
     setCalendarMonthDate((prev) => {
-      const d = prev || new Date();
+      const d = prev ? new Date(prev) : new Date();
       return new Date(d.getFullYear(), d.getMonth() + 1, 1);
     });
   }
@@ -1094,10 +1093,12 @@ function LifeHQPage() {
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h2 className="text-xl font-bold text-emerald-400">
-                      {activeCalDate.toLocaleDateString('en-US', {
-                        month: 'long',
-                        year: 'numeric',
-                      })}
+                      {calendarMonthDate
+                        ? new Date(calendarMonthDate).toLocaleDateString('en-US', {
+                            month: 'long',
+                            year: 'numeric',
+                          })
+                        : 'Loading...'}
                     </h2>
                     <p className="text-xs text-zinc-400">
                       Click any date to inspect or schedule tasks, events, and reminders.
