@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 
-const GMAIL_USER = 'rich.ruiz.works@gmail.com';
+const GMAIL_USER = 'one80carn@gmail.com';
 
 const CATEGORIES = [
   'Personal',
@@ -40,7 +40,7 @@ const RECURRENCE_OPTIONS = [
 ];
 
 function buildGmailComposeUrl(subject = '', body = '', to = '') {
-  const base = `https://mail.google.com/mail/?view=cm&fs=1&authuser=${encodeURIComponent(GMAIL_USER)}`;
+  const base = `https://mail.google.com/mail/u/${encodeURIComponent(GMAIL_USER)}/?view=cm&fs=1&authuser=${encodeURIComponent(GMAIL_USER)}`;
   const params = [];
   if (to) params.push(`to=${encodeURIComponent(to)}`);
   if (subject) params.push(`su=${encodeURIComponent(subject)}`);
@@ -49,11 +49,11 @@ function buildGmailComposeUrl(subject = '', body = '', to = '') {
 }
 
 function buildGoogleCalendarHomeUrl() {
-  return `https://calendar.google.com/calendar/u/0/r?authuser=${encodeURIComponent(GMAIL_USER)}`;
+  return `https://calendar.google.com/calendar/u/${encodeURIComponent(GMAIL_USER)}/r?authuser=${encodeURIComponent(GMAIL_USER)}`;
 }
 
 function buildGoogleCalendarEventUrl(item, todayStr) {
-  const base = `https://calendar.google.com/calendar/render?action=TEMPLATE&authuser=${encodeURIComponent(GMAIL_USER)}`;
+  const base = `https://calendar.google.com/calendar/u/${encodeURIComponent(GMAIL_USER)}/r/eventedit?authuser=${encodeURIComponent(GMAIL_USER)}`;
   const typeLabel = (item.entryTypeTag || 'task').toUpperCase();
   const text = `[${typeLabel}] ${item.cleanTitle}`;
   const detailsLines = [
@@ -77,7 +77,10 @@ function buildGoogleCalendarEventUrl(item, todayStr) {
     datesParam = `${cleanDate}T${startH}${startM}00/${cleanDate}T${endH}${startM}00`;
   } else {
     const [yyyy, mm, dd] = datePart.split('-').map(Number);
-    const nextDay = yyyy && mm && dd ? toDateInputValue(new Date(yyyy, mm - 1, dd + 1)).replace(/-/g, '') : cleanDate;
+    const nextDay =
+      yyyy && mm && dd
+        ? toDateInputValue(new Date(yyyy, mm - 1, dd + 1)).replace(/-/g, '')
+        : cleanDate;
     datesParam = `${cleanDate}/${nextDay}`;
   }
 
@@ -509,7 +512,6 @@ function LifeHQPage() {
   const itemsByDateMap = useMemo(() => {
     const map = {};
     normalizedItems.forEach((item) => {
-      // EXCLUDE COMPLETED ITEMS FROM CALENDAR VIEW SO ONLY UNCOMPLETED TASKS APPEAR
       if (item.status === 'completed') return;
       if (!matchesCategory(item)) return;
       const dKey = item.due_date ? item.due_date.slice(0, 10) : todayStr;
@@ -525,8 +527,9 @@ function LifeHQPage() {
 
   const calendarCells = useMemo(() => {
     if (calendarSubMode === 'week') {
-      // Generate 7 days for the current week (starting from Sunday or today's week start)
-      const baseDate = selectedCalendarDate ? new Date(selectedCalendarDate + 'T00:00:00') : new Date();
+      const baseDate = selectedCalendarDate
+        ? new Date(selectedCalendarDate + 'T00:00:00')
+        : new Date(2026, 9, 1);
       const dayOfWeek = baseDate.getDay();
       let sun = new Date(baseDate);
       sun.setDate(baseDate.getDate() - dayOfWeek);
@@ -544,7 +547,6 @@ function LifeHQPage() {
       }
       return cells;
     } else {
-      // Full Month Grid
       const d = calendarMonthDate ? new Date(calendarMonthDate) : new Date(2026, 9, 1);
       const year = d.getFullYear();
       const month = d.getMonth();
@@ -554,7 +556,6 @@ function LifeHQPage() {
 
       const cells = [];
 
-      // Leading days from previous month
       for (let i = firstDayIndex - 1; i >= 0; i--) {
         const dt = new Date(year, month - 1, prevMonthDays - i);
         cells.push({
@@ -564,7 +565,6 @@ function LifeHQPage() {
         });
       }
 
-      // Current month days
       for (let dayNum = 1; dayNum <= daysInMonth; dayNum++) {
         const dt = new Date(year, month, dayNum);
         cells.push({
@@ -574,7 +574,6 @@ function LifeHQPage() {
         });
       }
 
-      // Trailing days to complete grid
       const totalNeeded = cells.length > 35 ? 42 : 35;
       let nextMonthDay = 1;
       while (cells.length < totalNeeded) {
@@ -613,7 +612,6 @@ function LifeHQPage() {
   const todayLeftCount = dueTodayItems.length;
   const progress = todayTotalCount ? Math.round((todayDoneCount / todayTotalCount) * 100) : 0;
 
-  // Strict validator to guarantee database constraint compliance
   function getStrictPriority(p) {
     const val = (p || 'Medium').toLowerCase();
     if (val === 'high') return 'High';
@@ -807,7 +805,7 @@ function LifeHQPage() {
     }
   }
 
-  // --- SUPABASE-SYNCED CUSTOM LISTS FUNCTIONS (WITH FOLDERS / GROUPS) ---
+  // --- SUPABASE-SYNCED CUSTOM LISTS FUNCTIONS ---
 
   const activeList = customLists.find((l) => l.id === activeListId);
 
@@ -948,7 +946,6 @@ function LifeHQPage() {
     }));
   }
 
-  // Generate pre-filled Gmail compose URL for a specific Task/Event/Reminder
   function getTaskEmailUrl(item) {
     const typeLabel = (item.entryTypeTag || 'task').toUpperCase();
     const subject = `[Life HQ ${typeLabel}] ${item.cleanTitle}`;
@@ -965,7 +962,6 @@ function LifeHQPage() {
     return buildGmailComposeUrl(subject, bodyLines.join('\n'));
   }
 
-  // Generate pre-filled Gmail compose URL for an entire Custom List
   function getCustomListEmailUrl(list) {
     const subject = `[Life HQ List] ${list.title} (${list.group || 'General'})`;
     const itemLines =
@@ -983,7 +979,6 @@ function LifeHQPage() {
     return buildGmailComposeUrl(subject, bodyLines.join('\n'));
   }
 
-  // Calendar Period Navigation Helpers
   function goToPrevPeriod() {
     if (calendarSubMode === 'week') {
       setSelectedCalendarDate((prev) => {
@@ -1145,7 +1140,6 @@ function LifeHQPage() {
                           : 'Loading...'}
                       </h2>
 
-                      {/* Month / Week Switcher Pills */}
                       <div className="flex rounded-lg border border-zinc-800 bg-zinc-900 p-0.5">
                         <button
                           type="button"
@@ -1212,7 +1206,7 @@ function LifeHQPage() {
                   <div>Sat</div>
                 </div>
 
-                {/* Days Grid (Month or Week) */}
+                {/* Days Grid */}
                 <div className={`grid grid-cols-7 gap-1.5 ${calendarSubMode === 'week' ? 'grid-rows-1' : ''}`}>
                   {calendarCells.map((cell) => {
                     const cellItems = itemsByDateMap[cell.dateStr] || [];
@@ -1846,7 +1840,6 @@ function LifeHQPage() {
                                       {item.cleanTitle}
                                     </p>
 
-                                    {/* OVERDUE SLACKING STATUS BADGE */}
                                     {isOverdue && (
                                       <span className="animate-pulse rounded-md border border-red-500 bg-red-600/90 px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-wide text-white shadow-[0_0_12px_rgba(239,68,68,0.6)]">
                                         ⚠️ OVERDUE; YOU ARE SLACKING
@@ -1895,7 +1888,7 @@ function LifeHQPage() {
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   className="rounded border border-sky-900/80 bg-sky-950/40 px-2.5 py-1 text-xs text-sky-300 hover:bg-sky-800/50 hover:text-white"
-                                  title="Add this entry to Google Calendar"
+                                  title={`Add this entry to Google Calendar (${GMAIL_USER})`}
                                 >
                                   + GCal
                                 </a>
@@ -1904,7 +1897,7 @@ function LifeHQPage() {
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   className="rounded border border-emerald-900/80 bg-emerald-950/40 px-2.5 py-1 text-xs text-emerald-300 hover:bg-emerald-800/50 hover:text-white"
-                                  title="Email this entry in Gmail"
+                                  title={`Email this entry in Gmail (${GMAIL_USER})`}
                                 >
                                   ✉️ Email
                                 </a>
@@ -2050,7 +2043,6 @@ function LifeHQPage() {
 
                 {!activeList ? (
                   <div>
-                    {/* Quick Folder Filter Pills */}
                     {customLists.length > 0 && (
                       <div className="mb-3 flex flex-wrap gap-1">
                         <button
@@ -2083,7 +2075,6 @@ function LifeHQPage() {
                       </div>
                     )}
 
-                    {/* Collapsible Folder Sections */}
                     <div className="space-y-3">
                       {customLists.length === 0 ? (
                         <p className="text-xs text-zinc-500">
@@ -2156,7 +2147,7 @@ function LifeHQPage() {
                             target="_blank"
                             rel="noopener noreferrer"
                             className="rounded border border-emerald-800 bg-emerald-950/50 px-2 py-1 text-xs text-emerald-300 hover:bg-emerald-900/60"
-                            title="Email this checklist via Gmail"
+                            title={`Email this checklist via Gmail (${GMAIL_USER})`}
                           >
                             ✉️ Email List
                           </a>
@@ -2275,7 +2266,7 @@ function LifeHQPage() {
         ) : null}
 
         <footer className="mt-8 border-t border-zinc-900 pt-4 text-center text-xs text-emerald-500/80">
-          Created by Rich Ruiz
+          RICH RUIZ MADE THIS MFER
         </footer>
       </div>
     </main>
