@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 
-const GMAIL_USER = 'one80carn@gmail.com';
+const GMAIL_USER = 'one80carm@gmail.com';
 
 const CATEGORIES = [
   'Personal',
