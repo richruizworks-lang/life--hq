@@ -150,14 +150,20 @@ function LifeHQPage() {
     custom_days: 3,
   });
 
-  // Custom Side Lists UI State (With Folder / Group Support)
+  // Custom Side Lists UI State (Folders start collapsed by default)
   const [activeListId, setActiveListId] = useState(null);
   const [newListTitle, setNewListTitle] = useState('');
   const [newListType, setNewListType] = useState('one-time');
   const [newListGroup, setNewListGroup] = useState('Work / Production');
   const [customGroupInput, setCustomGroupInput] = useState('');
   const [listGroupFilter, setListGroupFilter] = useState('All');
-  const [collapsedGroups, setCollapsedGroups] = useState({});
+  const [collapsedGroups, setCollapsedGroups] = useState(() => {
+    const initial = {};
+    DEFAULT_LIST_GROUPS.forEach((g) => {
+      initial[g] = true;
+    });
+    return initial;
+  });
   const [newItemText, setNewItemText] = useState('');
 
   // Initialize Local Dates, Boundaries, and Live Clock on Mount
@@ -1973,7 +1979,7 @@ function LifeHQPage() {
               </section>
             </div>
 
-            {/* Right Side Column (Grouped Custom Lists) */}
+            {/* Right Side Column (Grouped Custom Lists - Collapsed by default) */}
             <div className="space-y-6">
               <section className="rounded-xl border border-emerald-950 bg-zinc-950/90 p-5 sticky top-6">
                 <div className="mb-4 flex items-center justify-between">
