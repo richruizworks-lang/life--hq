@@ -101,11 +101,8 @@ function LifeHQPage() {
   const [activeTab, setActiveTab] = useState('today'); // 'today' | 'tomorrow' | 'rotw' | 'weekend' | 'nextweek' | 'later'
   const [categoryFilter, setCategoryFilter] = useState('All Categories');
 
-  // Interactive Built-In Calendar State
-  const [calendarMonthDate, setCalendarMonthDate] = useState(() => {
-    const d = new Date();
-    return new Date(d.getFullYear(), d.getMonth(), 1);
-  });
+  // Interactive Built-In Calendar State (SSR-safe initial null)
+  const [calendarMonthDate, setCalendarMonthDate] = useState(null);
   const [selectedCalendarDate, setSelectedCalendarDate] = useState('');
 
   // Date & Live Time Strings
@@ -199,6 +196,7 @@ function LifeHQPage() {
     const initDateStr = toDateInputValue(initialNow);
     setForm((f) => ({ ...f, due_date: initDateStr, due_time: '' }));
     setSelectedCalendarDate(initDateStr);
+    setCalendarMonthDate(new Date(initialNow.getFullYear(), initialNow.getMonth(), 1));
 
     const timer = setInterval(updateClockAndDates, 30000);
     return () => clearInterval(timer);
@@ -522,9 +520,11 @@ function LifeHQPage() {
     return map;
   }, [normalizedItems, todayStr, categoryFilter]);
 
+  const activeCalDate = calendarMonthDate || new Date();
+
   const calendarCells = useMemo(() => {
-    const year = calendarMonthDate.getFullYear();
-    const month = calendarMonthDate.getMonth();
+    const year = activeCalDate.getFullYear();
+    const month = activeCalDate.getMonth();
     const firstDayIndex = new Date(year, month, 1).getDay();
     const daysInMonth = new Date(year, month + 1, 0).getDate();
     const prevMonthDays = new Date(year, month, 0).getDate();
@@ -564,7 +564,7 @@ function LifeHQPage() {
     }
 
     return cells;
-  }, [calendarMonthDate]);
+  }, [activeCalDate]);
 
   const selectedDayItems = useMemo(() => {
     const target = selectedCalendarDate || todayStr;
@@ -961,11 +961,17 @@ function LifeHQPage() {
 
   // Calendar Month Navigation Helpers
   function goToPrevMonth() {
-    setCalendarMonthDate((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1));
+    setCalendarMonthDate((prev) => {
+      const d = prev || new Date();
+      return new Date(d.getFullYear(), d.getMonth() - 1, 1);
+    });
   }
 
   function goToNextMonth() {
-    setCalendarMonthDate((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1));
+    setCalendarMonthDate((prev) => {
+      const d = prev || new Date();
+      return new Date(d.getFullYear(), d.getMonth() + 1, 1);
+    });
   }
 
   function goToCurrentMonth() {
@@ -1088,7 +1094,7 @@ function LifeHQPage() {
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h2 className="text-xl font-bold text-emerald-400">
-                      {calendarMonthDate.toLocaleDateString('en-US', {
+                      {activeCalDate.toLocaleDateString('en-US', {
                         month: 'long',
                         year: 'numeric',
                       })}
