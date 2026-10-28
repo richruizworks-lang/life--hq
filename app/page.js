@@ -98,6 +98,7 @@ function LifeHQPage() {
 
   // Navigation & Filtering State
   const [viewMode, setViewMode] = useState('today'); // 'today' | 'calendar' | 'archive'
+  const [calendarSubMode, setCalendarSubMode] = useState('month'); // 'month' | 'week'
   const [activeTab, setActiveTab] = useState('today'); // 'today' | 'tomorrow' | 'rotw' | 'weekend' | 'nextweek' | 'later'
   const [categoryFilter, setCategoryFilter] = useState('All Categories');
 
@@ -504,10 +505,12 @@ function LifeHQPage() {
       .sort((a, b) => (a.completed_at < b.completed_at ? 1 : -1));
   }, [normalizedItems, todayStr, categoryFilter]);
 
-  // --- BUILT-IN CALENDAR GRID DATA (SSR SAFE) ---
+  // --- BUILT-IN CALENDAR GRID DATA (SSR SAFE & EXCLUDES COMPLETED ITEMS) ---
   const itemsByDateMap = useMemo(() => {
     const map = {};
     normalizedItems.forEach((item) => {
+      // EXCLUDE COMPLETED ITEMS FROM CALENDAR VIEW SO ONLY UNCOMPLETED TASKS APPEAR
+      if (item.status === 'completed') return;
       if (!matchesCategory(item)) return;
       const dKey = item.due_date ? item.due_date.slice(0, 10) : todayStr;
       if (!dKey) return;
@@ -521,49 +524,71 @@ function LifeHQPage() {
   }, [normalizedItems, todayStr, categoryFilter]);
 
   const calendarCells = useMemo(() => {
-    const d = calendarMonthDate ? new Date(calendarMonthDate) : new Date(2026, 9, 1);
-    const year = d.getFullYear();
-    const month = d.getMonth();
-    const firstDayIndex = new Date(year, month, 1).getDay();
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const prevMonthDays = new Date(year, month, 0).getDate();
+    if (calendarSubMode === 'week') {
+      // Generate 7 days for the current week (starting from Sunday or today's week start)
+      const baseDate = selectedCalendarDate ? new Date(selectedCalendarDate + 'T00:00:00') : new Date();
+      const dayOfWeek = baseDate.getDay();
+      let sun = new Date(baseDate);
+      sun.setDate(baseDate.getDate() - dayOfWeek);
 
-    const cells = [];
+      const cells = [];
+      for (let i = 0; i < 7; i++) {
+        const dt = new Date(sun);
+        dt.setDate(sun.getDate() + i);
+        cells.push({
+          dateStr: toDateInputValue(dt),
+          dayNumber: dt.getDate(),
+          dayName: dt.toLocaleDateString('en-US', { weekday: 'short' }),
+          inCurrentMonth: true,
+        });
+      }
+      return cells;
+    } else {
+      // Full Month Grid
+      const d = calendarMonthDate ? new Date(calendarMonthDate) : new Date(2026, 9, 1);
+      const year = d.getFullYear();
+      const month = d.getMonth();
+      const firstDayIndex = new Date(year, month, 1).getDay();
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const prevMonthDays = new Date(year, month, 0).getDate();
 
-    // Leading days from previous month
-    for (let i = firstDayIndex - 1; i >= 0; i--) {
-      const dt = new Date(year, month - 1, prevMonthDays - i);
-      cells.push({
-        dateStr: toDateInputValue(dt),
-        dayNumber: dt.getDate(),
-        inCurrentMonth: false,
-      });
+      const cells = [];
+
+      // Leading days from previous month
+      for (let i = firstDayIndex - 1; i >= 0; i--) {
+        const dt = new Date(year, month - 1, prevMonthDays - i);
+        cells.push({
+          dateStr: toDateInputValue(dt),
+          dayNumber: dt.getDate(),
+          inCurrentMonth: false,
+        });
+      }
+
+      // Current month days
+      for (let dayNum = 1; dayNum <= daysInMonth; dayNum++) {
+        const dt = new Date(year, month, dayNum);
+        cells.push({
+          dateStr: toDateInputValue(dt),
+          dayNumber: dayNum,
+          inCurrentMonth: true,
+        });
+      }
+
+      // Trailing days to complete grid
+      const totalNeeded = cells.length > 35 ? 42 : 35;
+      let nextMonthDay = 1;
+      while (cells.length < totalNeeded) {
+        const dt = new Date(year, month + 1, nextMonthDay++);
+        cells.push({
+          dateStr: toDateInputValue(dt),
+          dayNumber: dt.getDate(),
+          inCurrentMonth: false,
+        });
+      }
+
+      return cells;
     }
-
-    // Current month days
-    for (let dayNum = 1; dayNum <= daysInMonth; dayNum++) {
-      const dt = new Date(year, month, dayNum);
-      cells.push({
-        dateStr: toDateInputValue(dt),
-        dayNumber: dayNum,
-        inCurrentMonth: true,
-      });
-    }
-
-    // Trailing days to complete grid
-    const totalNeeded = cells.length > 35 ? 42 : 35;
-    let nextMonthDay = 1;
-    while (cells.length < totalNeeded) {
-      const dt = new Date(year, month + 1, nextMonthDay++);
-      cells.push({
-        dateStr: toDateInputValue(dt),
-        dayNumber: dt.getDate(),
-        inCurrentMonth: false,
-      });
-    }
-
-    return cells;
-  }, [calendarMonthDate]);
+  }, [calendarMonthDate, calendarSubMode, selectedCalendarDate]);
 
   const selectedDayItems = useMemo(() => {
     const target = selectedCalendarDate || todayStr;
@@ -958,22 +983,38 @@ function LifeHQPage() {
     return buildGmailComposeUrl(subject, bodyLines.join('\n'));
   }
 
-  // Calendar Month Navigation Helpers
-  function goToPrevMonth() {
-    setCalendarMonthDate((prev) => {
-      const d = prev ? new Date(prev) : new Date();
-      return new Date(d.getFullYear(), d.getMonth() - 1, 1);
-    });
+  // Calendar Period Navigation Helpers
+  function goToPrevPeriod() {
+    if (calendarSubMode === 'week') {
+      setSelectedCalendarDate((prev) => {
+        const d = prev ? new Date(prev + 'T00:00:00') : new Date();
+        d.setDate(d.getDate() - 7);
+        return toDateInputValue(d);
+      });
+    } else {
+      setCalendarMonthDate((prev) => {
+        const d = prev ? new Date(prev) : new Date();
+        return new Date(d.getFullYear(), d.getMonth() - 1, 1);
+      });
+    }
   }
 
-  function goToNextMonth() {
-    setCalendarMonthDate((prev) => {
-      const d = prev ? new Date(prev) : new Date();
-      return new Date(d.getFullYear(), d.getMonth() + 1, 1);
-    });
+  function goToNextPeriod() {
+    if (calendarSubMode === 'week') {
+      setSelectedCalendarDate((prev) => {
+        const d = prev ? new Date(prev + 'T00:00:00') : new Date();
+        d.setDate(d.getDate() + 7);
+        return toDateInputValue(d);
+      });
+    } else {
+      setCalendarMonthDate((prev) => {
+        const d = prev ? new Date(prev) : new Date();
+        return new Date(d.getFullYear(), d.getMonth() + 1, 1);
+      });
+    }
   }
 
-  function goToCurrentMonth() {
+  function goToCurrentPeriod() {
     const now = new Date();
     setCalendarMonthDate(new Date(now.getFullYear(), now.getMonth(), 1));
     setSelectedCalendarDate(toDateInputValue(now));
@@ -1085,44 +1126,74 @@ function LifeHQPage() {
             )}
           </section>
         ) : viewMode === 'calendar' ? (
-          /* --- BUILT-IN INTERACTIVE CALENDAR VIEW --- */
+          /* --- BUILT-IN INTERACTIVE CALENDAR VIEW (MONTH / WEEK TOGGLE) --- */
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-            {/* Left 2 Columns: Interactive Month Grid */}
+            {/* Left 2 Columns: Calendar Grid */}
             <div className="lg:col-span-2 space-y-4">
               <section className="rounded-xl border border-emerald-950 bg-zinc-950/90 p-4 sm:p-5">
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h2 className="text-xl font-bold text-emerald-400">
-                      {calendarMonthDate
-                        ? new Date(calendarMonthDate).toLocaleDateString('en-US', {
-                            month: 'long',
-                            year: 'numeric',
-                          })
-                        : 'Loading...'}
-                    </h2>
-                    <p className="text-xs text-zinc-400">
-                      Click any date to inspect or schedule tasks, events, and reminders.
+                    <div className="flex items-center gap-3">
+                      <h2 className="text-xl font-bold text-emerald-400">
+                        {calendarSubMode === 'week'
+                          ? `Week View (${selectedCalendarDate || todayStr})`
+                          : calendarMonthDate
+                          ? new Date(calendarMonthDate).toLocaleDateString('en-US', {
+                              month: 'long',
+                              year: 'numeric',
+                            })
+                          : 'Loading...'}
+                      </h2>
+
+                      {/* Month / Week Switcher Pills */}
+                      <div className="flex rounded-lg border border-zinc-800 bg-zinc-900 p-0.5">
+                        <button
+                          type="button"
+                          onClick={() => setCalendarSubMode('month')}
+                          className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                            calendarSubMode === 'month'
+                              ? 'bg-emerald-500 text-black'
+                              : 'text-zinc-400 hover:text-white'
+                          }`}
+                        >
+                          Month
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setCalendarSubMode('week')}
+                          className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                            calendarSubMode === 'week'
+                              ? 'bg-emerald-500 text-black'
+                              : 'text-zinc-400 hover:text-white'
+                          }`}
+                        >
+                          Week
+                        </button>
+                      </div>
+                    </div>
+                    <p className="mt-1 text-xs text-zinc-400">
+                      Showing open items only. Click any date to inspect or schedule tasks.
                     </p>
                   </div>
 
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={goToPrevMonth}
+                      onClick={goToPrevPeriod}
                       className="rounded border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-200 hover:bg-zinc-800"
                     >
                       ← Prev
                     </button>
                     <button
                       type="button"
-                      onClick={goToCurrentMonth}
+                      onClick={goToCurrentPeriod}
                       className="rounded border border-emerald-700 bg-emerald-950/60 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-900/60"
                     >
                       Today
                     </button>
                     <button
                       type="button"
-                      onClick={goToNextMonth}
+                      onClick={goToNextPeriod}
                       className="rounded border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-200 hover:bg-zinc-800"
                     >
                       Next →
@@ -1141,8 +1212,8 @@ function LifeHQPage() {
                   <div>Sat</div>
                 </div>
 
-                {/* Month Days Grid */}
-                <div className="grid grid-cols-7 gap-1.5">
+                {/* Days Grid (Month or Week) */}
+                <div className={`grid grid-cols-7 gap-1.5 ${calendarSubMode === 'week' ? 'grid-rows-1' : ''}`}>
                   {calendarCells.map((cell) => {
                     const cellItems = itemsByDateMap[cell.dateStr] || [];
                     const isToday = cell.dateStr === todayStr;
@@ -1156,7 +1227,9 @@ function LifeHQPage() {
                           setSelectedCalendarDate(cell.dateStr);
                           setForm((f) => ({ ...f, due_date: cell.dateStr }));
                         }}
-                        className={`min-h-[88px] sm:min-h-[110px] cursor-pointer rounded-lg border p-1.5 sm:p-2 transition flex flex-col justify-between ${
+                        className={`${
+                          calendarSubMode === 'week' ? 'min-h-[220px]' : 'min-h-[88px] sm:min-h-[110px]'
+                        } cursor-pointer rounded-lg border p-1.5 sm:p-2 transition flex flex-col justify-between ${
                           isSelected
                             ? 'border-emerald-400 bg-emerald-950/30 shadow-[0_0_15px_rgba(16,185,129,0.2)]'
                             : isToday
@@ -1192,16 +1265,13 @@ function LifeHQPage() {
                         </div>
 
                         <div className="mt-1 space-y-1 overflow-hidden">
-                          {cellItems.slice(0, 3).map((it) => {
-                            const isDone = it.status === 'completed';
+                          {cellItems.slice(0, calendarSubMode === 'week' ? 8 : 3).map((it) => {
                             const isItemOverdue = it.status === 'overdue';
                             return (
                               <div
                                 key={it.id}
                                 className={`truncate rounded px-1 py-0.5 text-[10px] font-medium ${
-                                  isDone
-                                    ? 'bg-purple-950/50 text-purple-300 line-through'
-                                    : isItemOverdue
+                                  isItemOverdue
                                     ? 'bg-red-950/80 text-red-200 border border-red-700/60'
                                     : it.entryTypeTag === 'event'
                                     ? 'bg-amber-950/70 text-amber-300 border border-amber-700/40'
@@ -1214,9 +1284,9 @@ function LifeHQPage() {
                               </div>
                             );
                           })}
-                          {cellItems.length > 3 && (
+                          {cellItems.length > (calendarSubMode === 'week' ? 8 : 3) && (
                             <div className="text-[10px] font-semibold text-zinc-400 pl-1">
-                              +{cellItems.length - 3} more
+                              +{cellItems.length - (calendarSubMode === 'week' ? 8 : 3)} more
                             </div>
                           )}
                         </div>
@@ -1240,7 +1310,7 @@ function LifeHQPage() {
                     </h3>
                   </div>
                   <span className="rounded-full bg-emerald-950 border border-emerald-800 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">
-                    {selectedDayItems.length} {selectedDayItems.length === 1 ? 'Entry' : 'Entries'}
+                    {selectedDayItems.length} {selectedDayItems.length === 1 ? 'Open Entry' : 'Open Entries'}
                   </span>
                 </div>
 
@@ -1248,19 +1318,16 @@ function LifeHQPage() {
                 <div className="mb-5 space-y-2.5 max-h-80 overflow-y-auto pr-1">
                   {selectedDayItems.length === 0 ? (
                     <p className="text-xs text-zinc-500 py-4 text-center border border-dashed border-zinc-800 rounded-lg">
-                      No entries scheduled for this day. Use the form below to add one!
+                      No open entries scheduled for this day. Use the form below to add one!
                     </p>
                   ) : (
                     selectedDayItems.map((item) => {
                       const isOverdue = item.status === 'overdue';
-                      const isDone = item.status === 'completed';
                       return (
                         <div
                           key={item.id}
                           className={`rounded-lg border p-3 ${
-                            isDone
-                              ? 'border-purple-900/40 bg-purple-950/15'
-                              : isOverdue
+                            isOverdue
                               ? 'border-red-600/80 bg-red-950/30'
                               : 'border-zinc-800 bg-zinc-900/60'
                           }`}
@@ -1269,9 +1336,10 @@ function LifeHQPage() {
                             <div className="flex items-start gap-2.5">
                               <input
                                 type="checkbox"
-                                checked={isDone}
+                                checked={false}
                                 onChange={() => toggleCompleted(item)}
                                 className="mt-1 h-4 w-4 cursor-pointer accent-emerald-500"
+                                title="Check off to complete and remove from calendar"
                               />
                               <div>
                                 <div className="flex flex-wrap items-center gap-1.5">
@@ -1280,11 +1348,7 @@ function LifeHQPage() {
                                   </span>
                                   <p
                                     className={`text-sm font-semibold ${
-                                      isDone
-                                        ? 'line-through text-purple-200'
-                                        : isOverdue
-                                        ? 'text-red-200'
-                                        : 'text-white'
+                                      isOverdue ? 'text-red-200' : 'text-white'
                                     }`}
                                   >
                                     {item.cleanTitle}
