@@ -40,7 +40,7 @@ const RECURRENCE_OPTIONS = [
 ];
 
 function buildGmailComposeUrl(subject = '', body = '', to = '') {
-  const base = `https://mail.google.com/mail/u/${encodeURIComponent(GMAIL_USER)}/?view=cm&fs=1&authuser=${encodeURIComponent(GMAIL_USER)}`;
+  const base = `https://mail.google.com/mail/?view=cm&fs=1&authuser=${encodeURIComponent(GMAIL_USER)}`;
   const params = [];
   if (to) params.push(`to=${encodeURIComponent(to)}`);
   if (subject) params.push(`su=${encodeURIComponent(subject)}`);
@@ -49,11 +49,13 @@ function buildGmailComposeUrl(subject = '', body = '', to = '') {
 }
 
 function buildGoogleCalendarHomeUrl() {
-  return `https://calendar.google.com/calendar/u/${encodeURIComponent(GMAIL_USER)}/r?authuser=${encodeURIComponent(GMAIL_USER)}`;
+  return `https://calendar.google.com/calendar/r?authuser=${encodeURIComponent(GMAIL_USER)}`;
 }
 
 function buildGoogleCalendarEventUrl(item, todayStr) {
-  const base = `https://calendar.google.com/calendar/u/${encodeURIComponent(GMAIL_USER)}/r/eventedit?authuser=${encodeURIComponent(GMAIL_USER)}`;
+  const base = `https://calendar.google.com/calendar/r/eventedit?authuser=${encodeURIComponent(
+    GMAIL_USER
+  )}&src=${encodeURIComponent(GMAIL_USER)}`;
   const typeLabel = (item.entryTypeTag || 'task').toUpperCase();
   const text = `[${typeLabel}] ${item.cleanTitle}`;
   const detailsLines = [
@@ -2266,7 +2268,7 @@ function LifeHQPage() {
         ) : null}
 
         <footer className="mt-8 border-t border-zinc-900 pt-4 text-center text-xs text-emerald-500/80">
-          RICH RUIZ MADE THIS MFER
+          Created by Rich Ruiz
         </footer>
       </div>
     </main>
