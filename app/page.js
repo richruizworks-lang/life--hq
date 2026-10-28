@@ -48,6 +48,44 @@ function buildGmailComposeUrl(subject = '', body = '', to = '') {
   return params.length > 0 ? `${base}&${params.join('&')}` : base;
 }
 
+function buildGoogleCalendarHomeUrl() {
+  return `https://calendar.google.com/calendar/u/0/r?authuser=${encodeURIComponent(GMAIL_USER)}`;
+}
+
+function buildGoogleCalendarEventUrl(item, todayStr) {
+  const base = `https://calendar.google.com/calendar/render?action=TEMPLATE&authuser=${encodeURIComponent(GMAIL_USER)}`;
+  const typeLabel = (item.entryTypeTag || 'task').toUpperCase();
+  const text = `[${typeLabel}] ${item.cleanTitle}`;
+  const detailsLines = [
+    `Category: ${item.actualCategory || 'Personal'}`,
+    `Priority: ${item.priority || 'Medium'}`,
+  ];
+  if (item.details) {
+    detailsLines.push('', item.details);
+  }
+
+  const datePart = item.due_date ? item.due_date.slice(0, 10) : todayStr || toDateInputValue(new Date());
+  const cleanDate = datePart.replace(/-/g, '');
+  let datesParam = '';
+
+  if (item.dueTime && item.dueTime.includes(':')) {
+    const [hh, mm] = item.dueTime.split(':').map(Number);
+    const startH = String(hh || 0).padStart(2, '0');
+    const startM = String(mm || 0).padStart(2, '0');
+    const endHourNum = ((hh || 0) + 1) % 24;
+    const endH = String(endHourNum).padStart(2, '0');
+    datesParam = `${cleanDate}T${startH}${startM}00/${cleanDate}T${endH}${startM}00`;
+  } else {
+    const [yyyy, mm, dd] = datePart.split('-').map(Number);
+    const nextDay = toDateInputValue(new Date(yyyy, (mm || 1) - 1, (dd || 1) + 1)).replace(/-/g, '');
+    datesParam = `${cleanDate}/${nextDay}`;
+  }
+
+  return `${base}&text=${encodeURIComponent(text)}&dates=${datesParam}&details=${encodeURIComponent(
+    detailsLines.join('\n')
+  )}`;
+}
+
 function LifeHQPage() {
   const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
   const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
@@ -59,9 +97,16 @@ function LifeHQPage() {
   const [error, setError] = useState('');
 
   // Navigation & Filtering State
-  const [viewMode, setViewMode] = useState('today'); // 'today' | 'archive'
+  const [viewMode, setViewMode] = useState('today'); // 'today' | 'calendar' | 'archive'
   const [activeTab, setActiveTab] = useState('today'); // 'today' | 'tomorrow' | 'rotw' | 'weekend' | 'nextweek' | 'later'
   const [categoryFilter, setCategoryFilter] = useState('All Categories');
+
+  // Interactive Built-In Calendar State
+  const [calendarMonthDate, setCalendarMonthDate] = useState(() => {
+    const d = new Date();
+    return new Date(d.getFullYear(), d.getMonth(), 1);
+  });
+  const [selectedCalendarDate, setSelectedCalendarDate] = useState('');
 
   // Date & Live Time Strings
   const [todayStr, setTodayStr] = useState('');
@@ -151,7 +196,9 @@ function LifeHQPage() {
 
     updateClockAndDates();
     const initialNow = new Date();
-    setForm((f) => ({ ...f, due_date: toDateInputValue(initialNow), due_time: '' }));
+    const initDateStr = toDateInputValue(initialNow);
+    setForm((f) => ({ ...f, due_date: initDateStr, due_time: '' }));
+    setSelectedCalendarDate(initDateStr);
 
     const timer = setInterval(updateClockAndDates, 30000);
     return () => clearInterval(timer);
@@ -458,6 +505,71 @@ function LifeHQPage() {
       })
       .sort((a, b) => (a.completed_at < b.completed_at ? 1 : -1));
   }, [normalizedItems, todayStr, categoryFilter]);
+
+  // --- BUILT-IN CALENDAR GRID DATA ---
+  const itemsByDateMap = useMemo(() => {
+    const map = {};
+    normalizedItems.forEach((item) => {
+      if (!matchesCategory(item)) return;
+      const dKey = item.due_date ? item.due_date.slice(0, 10) : todayStr;
+      if (!dKey) return;
+      if (!map[dKey]) map[dKey] = [];
+      map[dKey].push(item);
+    });
+    Object.keys(map).forEach((k) => {
+      map[k].sort(compareTasksByDateAndTime);
+    });
+    return map;
+  }, [normalizedItems, todayStr, categoryFilter]);
+
+  const calendarCells = useMemo(() => {
+    const year = calendarMonthDate.getFullYear();
+    const month = calendarMonthDate.getMonth();
+    const firstDayIndex = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const prevMonthDays = new Date(year, month, 0).getDate();
+
+    const cells = [];
+
+    // Leading days from previous month
+    for (let i = firstDayIndex - 1; i >= 0; i--) {
+      const dt = new Date(year, month - 1, prevMonthDays - i);
+      cells.push({
+        dateStr: toDateInputValue(dt),
+        dayNumber: dt.getDate(),
+        inCurrentMonth: false,
+      });
+    }
+
+    // Current month days
+    for (let d = 1; d <= daysInMonth; d++) {
+      const dt = new Date(year, month, d);
+      cells.push({
+        dateStr: toDateInputValue(dt),
+        dayNumber: d,
+        inCurrentMonth: true,
+      });
+    }
+
+    // Trailing days to complete 6 rows (42 cells) or 5 rows (35 cells)
+    const totalNeeded = cells.length > 35 ? 42 : 35;
+    let nextMonthDay = 1;
+    while (cells.length < totalNeeded) {
+      const dt = new Date(year, month + 1, nextMonthDay++);
+      cells.push({
+        dateStr: toDateInputValue(dt),
+        dayNumber: dt.getDate(),
+        inCurrentMonth: false,
+      });
+    }
+
+    return cells;
+  }, [calendarMonthDate]);
+
+  const selectedDayItems = useMemo(() => {
+    const target = selectedCalendarDate || todayStr;
+    return itemsByDateMap[target] || [];
+  }, [itemsByDateMap, selectedCalendarDate, todayStr]);
 
   const visibleItems =
     activeTab === 'today'
@@ -847,6 +959,21 @@ function LifeHQPage() {
     return buildGmailComposeUrl(subject, bodyLines.join('\n'));
   }
 
+  // Calendar Month Navigation Helpers
+  function goToPrevMonth() {
+    setCalendarMonthDate((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1));
+  }
+
+  function goToNextMonth() {
+    setCalendarMonthDate((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1));
+  }
+
+  function goToCurrentMonth() {
+    const now = new Date();
+    setCalendarMonthDate(new Date(now.getFullYear(), now.getMonth(), 1));
+    setSelectedCalendarDate(toDateInputValue(now));
+  }
+
   return (
     <main className="min-h-screen bg-black text-zinc-100">
       <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
@@ -864,26 +991,46 @@ function LifeHQPage() {
               href={buildGmailComposeUrl()}
               target="_blank"
               rel="noopener noreferrer"
-              className="rounded-md border border-emerald-500/60 bg-emerald-950/50 px-3.5 py-1.5 text-sm font-semibold text-emerald-300 transition hover:bg-emerald-500 hover:text-black"
+              className="rounded-md border border-emerald-500/60 bg-emerald-950/50 px-3 py-1.5 text-xs sm:text-sm font-semibold text-emerald-300 transition hover:bg-emerald-500 hover:text-black"
               title={`Compose a new email in Gmail (${GMAIL_USER})`}
             >
               ✉️ Compose Email
             </a>
+            <a
+              href={buildGoogleCalendarHomeUrl()}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-md border border-sky-500/60 bg-sky-950/50 px-3 py-1.5 text-xs sm:text-sm font-semibold text-sky-300 transition hover:bg-sky-500 hover:text-black"
+              title={`Open Google Calendar (${GMAIL_USER})`}
+            >
+              📆 Open GCal
+            </a>
             <button
               type="button"
               onClick={() => setViewMode('today')}
-              className={`rounded-md px-3.5 py-1.5 text-sm font-semibold transition ${
+              className={`rounded-md px-3.5 py-1.5 text-xs sm:text-sm font-semibold transition ${
                 viewMode === 'today'
                   ? 'bg-emerald-500 text-black'
                   : 'border border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
               }`}
             >
-              Today
+              Dashboard
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('calendar')}
+              className={`rounded-md px-3.5 py-1.5 text-xs sm:text-sm font-semibold transition ${
+                viewMode === 'calendar'
+                  ? 'bg-emerald-500 text-black'
+                  : 'border border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
+              }`}
+            >
+              📅 Calendar
             </button>
             <button
               type="button"
               onClick={() => setViewMode('archive')}
-              className={`rounded-md px-3.5 py-1.5 text-sm font-semibold transition ${
+              className={`rounded-md px-3.5 py-1.5 text-xs sm:text-sm font-semibold transition ${
                 viewMode === 'archive'
                   ? 'bg-emerald-500 text-black'
                   : 'border border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
@@ -932,7 +1079,326 @@ function LifeHQPage() {
               </div>
             )}
           </section>
+        ) : viewMode === 'calendar' ? (
+          /* --- BUILT-IN INTERACTIVE CALENDAR VIEW --- */
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+            {/* Left 2 Columns: Interactive Month Grid */}
+            <div className="lg:col-span-2 space-y-4">
+              <section className="rounded-xl border border-emerald-950 bg-zinc-950/90 p-4 sm:p-5">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-xl font-bold text-emerald-400">
+                      {calendarMonthDate.toLocaleDateString('en-US', {
+                        month: 'long',
+                        year: 'numeric',
+                      })}
+                    </h2>
+                    <p className="text-xs text-zinc-400">
+                      Click any date to inspect or schedule tasks, events, and reminders.
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={goToPrevMonth}
+                      className="rounded border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-200 hover:bg-zinc-800"
+                    >
+                      ← Prev
+                    </button>
+                    <button
+                      type="button"
+                      onClick={goToCurrentMonth}
+                      className="rounded border border-emerald-700 bg-emerald-950/60 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-900/60"
+                    >
+                      Today
+                    </button>
+                    <button
+                      type="button"
+                      onClick={goToNextMonth}
+                      className="rounded border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-200 hover:bg-zinc-800"
+                    >
+                      Next →
+                    </button>
+                  </div>
+                </div>
+
+                {/* Weekday Headers */}
+                <div className="grid grid-cols-7 gap-1.5 text-center text-xs font-bold uppercase tracking-wider text-emerald-500/80 mb-2">
+                  <div>Sun</div>
+                  <div>Mon</div>
+                  <div>Tue</div>
+                  <div>Wed</div>
+                  <div>Thu</div>
+                  <div>Fri</div>
+                  <div>Sat</div>
+                </div>
+
+                {/* Month Days Grid */}
+                <div className="grid grid-cols-7 gap-1.5">
+                  {calendarCells.map((cell) => {
+                    const cellItems = itemsByDateMap[cell.dateStr] || [];
+                    const isToday = cell.dateStr === todayStr;
+                    const isSelected = cell.dateStr === selectedCalendarDate;
+                    const hasOverdue = cellItems.some((i) => i.status === 'overdue');
+
+                    return (
+                      <div
+                        key={cell.dateStr}
+                        onClick={() => {
+                          setSelectedCalendarDate(cell.dateStr);
+                          setForm((f) => ({ ...f, due_date: cell.dateStr }));
+                        }}
+                        className={`min-h-[88px] sm:min-h-[110px] cursor-pointer rounded-lg border p-1.5 sm:p-2 transition flex flex-col justify-between ${
+                          isSelected
+                            ? 'border-emerald-400 bg-emerald-950/30 shadow-[0_0_15px_rgba(16,185,129,0.2)]'
+                            : isToday
+                            ? 'border-emerald-700/80 bg-zinc-900/90'
+                            : cell.inCurrentMonth
+                            ? 'border-zinc-800/80 bg-zinc-900/40 hover:border-zinc-700'
+                            : 'border-zinc-900 bg-zinc-950/40 opacity-45'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span
+                            className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${
+                              isToday
+                                ? 'bg-emerald-500 text-black'
+                                : isSelected
+                                ? 'text-emerald-300'
+                                : 'text-zinc-300'
+                            }`}
+                          >
+                            {cell.dayNumber}
+                          </span>
+                          {cellItems.length > 0 && (
+                            <span
+                              className={`rounded px-1.5 py-0.2 text-[10px] font-bold ${
+                                hasOverdue
+                                  ? 'bg-red-600 text-white'
+                                  : 'bg-zinc-800 text-emerald-300'
+                              }`}
+                            >
+                              {cellItems.length}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="mt-1 space-y-1 overflow-hidden">
+                          {cellItems.slice(0, 3).map((it) => {
+                            const isDone = it.status === 'completed';
+                            const isItemOverdue = it.status === 'overdue';
+                            return (
+                              <div
+                                key={it.id}
+                                className={`truncate rounded px-1 py-0.5 text-[10px] font-medium ${
+                                  isDone
+                                    ? 'bg-purple-950/50 text-purple-300 line-through'
+                                    : isItemOverdue
+                                    ? 'bg-red-950/80 text-red-200 border border-red-700/60'
+                                    : it.entryTypeTag === 'event'
+                                    ? 'bg-amber-950/70 text-amber-300 border border-amber-700/40'
+                                    : 'bg-emerald-950/70 text-emerald-300'
+                                }`}
+                                title={it.cleanTitle}
+                              >
+                                {it.dueTime ? `${it.dueTime} ` : ''}
+                                {it.cleanTitle}
+                              </div>
+                            );
+                          })}
+                          {cellItems.length > 3 && (
+                            <div className="text-[10px] font-semibold text-zinc-400 pl-1">
+                              +{cellItems.length - 3} more
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            </div>
+
+            {/* Right Column: Selected Day Inspector + Quick Add */}
+            <div className="space-y-6">
+              <section className="rounded-xl border border-emerald-950 bg-zinc-950/90 p-5 sticky top-6">
+                <div className="mb-4 flex items-center justify-between border-b border-zinc-800 pb-3">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
+                      Selected Date
+                    </p>
+                    <h3 className="text-lg font-bold text-white">
+                      {formatDueBadge(selectedCalendarDate || todayStr, todayStr, tomorrowStr)}
+                    </h3>
+                  </div>
+                  <span className="rounded-full bg-emerald-950 border border-emerald-800 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">
+                    {selectedDayItems.length} {selectedDayItems.length === 1 ? 'Entry' : 'Entries'}
+                  </span>
+                </div>
+
+                {/* Selected Date Entries List */}
+                <div className="mb-5 space-y-2.5 max-h-80 overflow-y-auto pr-1">
+                  {selectedDayItems.length === 0 ? (
+                    <p className="text-xs text-zinc-500 py-4 text-center border border-dashed border-zinc-800 rounded-lg">
+                      No entries scheduled for this day. Use the form below to add one!
+                    </p>
+                  ) : (
+                    selectedDayItems.map((item) => {
+                      const isOverdue = item.status === 'overdue';
+                      const isDone = item.status === 'completed';
+                      return (
+                        <div
+                          key={item.id}
+                          className={`rounded-lg border p-3 ${
+                            isDone
+                              ? 'border-purple-900/40 bg-purple-950/15'
+                              : isOverdue
+                              ? 'border-red-600/80 bg-red-950/30'
+                              : 'border-zinc-800 bg-zinc-900/60'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-start gap-2.5">
+                              <input
+                                type="checkbox"
+                                checked={isDone}
+                                onChange={() => toggleCompleted(item)}
+                                className="mt-1 h-4 w-4 cursor-pointer accent-emerald-500"
+                              />
+                              <div>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="rounded bg-amber-500/10 border border-amber-500/30 px-1.5 py-0.2 text-[9px] font-bold text-amber-300 uppercase">
+                                    {item.entryTypeTag}
+                                  </span>
+                                  <p
+                                    className={`text-sm font-semibold ${
+                                      isDone
+                                        ? 'line-through text-purple-200'
+                                        : isOverdue
+                                        ? 'text-red-200'
+                                        : 'text-white'
+                                    }`}
+                                  >
+                                    {item.cleanTitle}
+                                  </p>
+                                </div>
+                                {item.dueTime && (
+                                  <p className="mt-0.5 text-xs text-emerald-400">
+                                    ⏰ {formatDueBadge(item.fullDueDateTime, todayStr, tomorrowStr)}
+                                  </p>
+                                )}
+                                {item.details && (
+                                  <p className="mt-1 text-xs text-zinc-400 whitespace-pre-wrap">
+                                    {item.details}
+                                  </p>
+                                )}
+                                <div className="mt-2 flex flex-wrap gap-1.5">
+                                  <a
+                                    href={buildGoogleCalendarEventUrl(item, todayStr)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="rounded border border-sky-800 bg-sky-950/50 px-2 py-0.5 text-[10px] font-semibold text-sky-300 hover:bg-sky-800/60"
+                                  >
+                                    + GCal
+                                  </a>
+                                  <a
+                                    href={getTaskEmailUrl(item)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="rounded border border-emerald-800 bg-emerald-950/50 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 hover:bg-emerald-800/60"
+                                  >
+                                    ✉️ Email
+                                  </a>
+                                  <button
+                                    onClick={() => deleteItem(item.id)}
+                                    className="rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[10px] text-red-400 hover:bg-red-950/50"
+                                  >
+                                    Delete
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                {/* Quick Add Form for Selected Calendar Date */}
+                <form onSubmit={addItem} className="space-y-2.5 border-t border-zinc-800 pt-4">
+                  <p className="text-xs font-semibold text-emerald-400">
+                    + Schedule on {selectedCalendarDate || todayStr}
+                  </p>
+                  <input
+                    className="w-full rounded-md border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-sm text-white placeholder-zinc-500 outline-none focus:border-emerald-500"
+                    placeholder="Title..."
+                    value={form.title}
+                    onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+                    required
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      className="rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs font-semibold text-amber-300 outline-none"
+                      value={form.entry_type}
+                      onChange={(e) => setForm((f) => ({ ...f, entry_type: e.target.value }))}
+                    >
+                      {ENTRY_TYPES.map((et) => (
+                        <option key={et.value} value={et.value}>
+                          {et.label}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      className="rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-white outline-none"
+                      value={form.category}
+                      onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
+                    >
+                      {availableCategories.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="time"
+                      className="rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-white outline-none"
+                      value={form.due_time}
+                      onChange={(e) => setForm((f) => ({ ...f, due_time: e.target.value }))}
+                    />
+                    <select
+                      className="rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-white outline-none"
+                      value={form.priority}
+                      onChange={(e) => setForm((f) => ({ ...f, priority: e.target.value }))}
+                    >
+                      <option value="Low">Low Priority</option>
+                      <option value="Medium">Medium Priority</option>
+                      <option value="High">High Priority</option>
+                    </select>
+                  </div>
+                  <textarea
+                    rows={2}
+                    className="w-full rounded-md border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-white placeholder-zinc-500 outline-none"
+                    placeholder="Notes or details (optional)..."
+                    value={form.details}
+                    onChange={(e) => setForm((f) => ({ ...f, details: e.target.value }))}
+                  />
+                  <button
+                    disabled={saving}
+                    type="submit"
+                    className="w-full rounded-md bg-emerald-500 py-2 text-xs font-bold text-black transition hover:bg-emerald-400 disabled:opacity-50"
+                  >
+                    {saving ? 'Saving...' : 'Add to Calendar'}
+                  </button>
+                </form>
+              </section>
+            </div>
+          </div>
         ) : (
+          /* --- STANDARD DASHBOARD VIEW --- */
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
             {/* Left Main Column (Tasks) */}
             <div className="lg:col-span-2 space-y-6">
@@ -1352,7 +1818,16 @@ function LifeHQPage() {
                                 </div>
                               </div>
 
-                              <div className="flex shrink-0 items-center gap-1.5 self-end sm:self-start">
+                              <div className="flex flex-wrap shrink-0 items-center gap-1.5 self-end sm:self-start">
+                                <a
+                                  href={buildGoogleCalendarEventUrl(item, todayStr)}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="rounded border border-sky-900/80 bg-sky-950/40 px-2.5 py-1 text-xs text-sky-300 hover:bg-sky-800/50 hover:text-white"
+                                  title="Add this entry to Google Calendar"
+                                >
+                                  + GCal
+                                </a>
                                 <a
                                   href={getTaskEmailUrl(item)}
                                   target="_blank"
@@ -1631,7 +2106,6 @@ function LifeHQPage() {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-1.5">
-                        {/* Change Folder/Group inside Active List */}
                         <select
                           value={activeList.group || 'General'}
                           onChange={(e) =>
