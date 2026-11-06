@@ -150,14 +150,14 @@ function LifeHQPage() {
     custom_days: 3,
   });
 
-  // Custom Side Lists UI State
+  // Custom Side Lists UI State (expandedGroups starts empty so all folders default to collapsed)
   const [activeListId, setActiveListId] = useState(null);
   const [newListTitle, setNewListTitle] = useState('');
   const [newListType, setNewListType] = useState('one-time');
   const [newListGroup, setNewListGroup] = useState('Work / Production');
   const [customGroupInput, setCustomGroupInput] = useState('');
   const [listGroupFilter, setListGroupFilter] = useState('All');
-  const [collapsedGroups, setCollapsedGroups] = useState({});
+  const [expandedGroups, setExpandedGroups] = useState({});
   const [newItemText, setNewItemText] = useState('');
 
   // Initialize Local Dates, Boundaries, and Live Clock on Mount
@@ -213,22 +213,6 @@ function LifeHQPage() {
     loadItems();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // Automatically collapse all custom list groups on initial load
-  useEffect(() => {
-    if (customLists.length > 0) {
-      setCollapsedGroups((prev) => {
-        const next = { ...prev };
-        customLists.forEach((l) => {
-          const g = l.group || 'General';
-          if (next[g] === undefined) {
-            next[g] = true;
-          }
-        });
-        return next;
-      });
-    }
-  }, [customLists]);
 
   async function supabaseRequest(path, options = {}) {
     const res = await fetch(`${SUPABASE_URL}${path}`, {
@@ -958,7 +942,7 @@ function LifeHQPage() {
   }
 
   function toggleGroupCollapse(groupName) {
-    setCollapsedGroups((prev) => ({
+    setExpandedGroups((prev) => ({
       ...prev,
       [groupName]: !prev[groupName],
     }));
@@ -2100,7 +2084,7 @@ function LifeHQPage() {
                         </p>
                       ) : (
                         Object.entries(groupedCustomLists).map(([groupName, groupLists]) => {
-                          const isCollapsed = Boolean(collapsedGroups[groupName]);
+                          const isExpanded = Boolean(expandedGroups[groupName]);
                           return (
                             <div
                               key={groupName}
@@ -2112,7 +2096,7 @@ function LifeHQPage() {
                                 className="flex w-full items-center justify-between bg-zinc-900/90 px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-emerald-400 hover:bg-zinc-800/80"
                               >
                                 <span className="flex items-center gap-1.5">
-                                  <span>{isCollapsed ? '📁' : '📂'}</span>
+                                  <span>{isExpanded ? '📂' : '📁'}</span>
                                   <span>{groupName}</span>
                                 </span>
                                 <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-400">
@@ -2120,7 +2104,7 @@ function LifeHQPage() {
                                 </span>
                               </button>
 
-                              {!isCollapsed && (
+                              {isExpanded && (
                                 <div className="divide-y divide-zinc-800/60 p-2 space-y-1.5">
                                   {groupLists.map((list) => {
                                     const doneCount = list.items.filter((i) => i.checked).length;
