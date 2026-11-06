@@ -107,6 +107,10 @@ function LifeHQPage() {
   const [activeTab, setActiveTab] = useState('today'); // 'today' | 'tomorrow' | 'rotw' | 'weekend' | 'nextweek' | 'later'
   const [categoryFilter, setCategoryFilter] = useState('All Categories');
 
+  // Section Hide/Show Toggles
+  const [hideCompletedSection, setHideCompletedSection] = useState(false);
+  const [hideFoldersSection, setHideFoldersSection] = useState(false);
+
   // Interactive Built-In Calendar State (SSR-safe initial null)
   const [calendarMonthDate, setCalendarMonthDate] = useState(null);
   const [selectedCalendarDate, setSelectedCalendarDate] = useState('');
@@ -1925,335 +1929,370 @@ function LifeHQPage() {
                 )}
               </section>
 
+              {/* COMPLETED TODAY SECTION WITH HIDE/SHOW BUTTON */}
               <section className="rounded-xl border border-purple-900/70 bg-purple-950/15">
-                <div className="border-b border-purple-900/50 px-4 py-3">
-                  <h2 className="text-sm font-semibold text-purple-200">Completed Today</h2>
+                <div className="flex items-center justify-between border-b border-purple-900/50 px-4 py-3">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-sm font-semibold text-purple-200">Completed Today</h2>
+                    <span className="rounded-full bg-purple-950/80 border border-purple-800/60 px-2 py-0.5 text-[11px] font-semibold text-purple-300">
+                      {completedTodayItems.length}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setHideCompletedSection((prev) => !prev)}
+                    className="rounded border border-purple-800/60 bg-purple-950/50 px-2.5 py-1 text-xs font-medium text-purple-200 transition hover:bg-purple-900/60"
+                  >
+                    {hideCompletedSection ? 'Show' : 'Hide'}
+                  </button>
                 </div>
-                <div className="p-4">
-                  {completedTodayItems.length === 0 ? (
-                    <p className="text-sm text-zinc-400">No completed items yet.</p>
-                  ) : (
-                    <div className="space-y-2">
-                      {completedTodayItems.map((item) => (
-                        <div
-                          key={item.id}
-                          className="flex items-center justify-between rounded-lg border border-purple-900/40 bg-purple-950/20 px-3 py-2"
-                        >
-                          <div className="flex items-start gap-3">
-                            <input
-                              type="checkbox"
-                              checked
-                              onChange={() => toggleCompleted(item)}
-                              className="mt-1 h-4 w-4 cursor-pointer accent-purple-500"
-                            />
-                            <div>
-                              <div className="flex items-center gap-2">
-                                <span className="rounded bg-purple-500/10 border border-purple-500/30 px-1.5 py-0.5 text-[9px] font-bold text-purple-300 uppercase">
-                                  {item.entryTypeTag}
-                                </span>
-                                <span className="text-sm text-purple-200 line-through">
-                                  {item.cleanTitle}
-                                </span>
+
+                {!hideCompletedSection && (
+                  <div className="p-4">
+                    {completedTodayItems.length === 0 ? (
+                      <p className="text-sm text-zinc-400">No completed items yet.</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {completedTodayItems.map((item) => (
+                          <div
+                            key={item.id}
+                            className="flex items-center justify-between rounded-lg border border-purple-900/40 bg-purple-950/20 px-3 py-2"
+                          >
+                            <div className="flex items-start gap-3">
+                              <input
+                                type="checkbox"
+                                checked
+                                onChange={() => toggleCompleted(item)}
+                                className="mt-1 h-4 w-4 cursor-pointer accent-purple-500"
+                              />
+                              <div>
+                                <div className="flex items-center gap-2">
+                                  <span className="rounded bg-purple-500/10 border border-purple-500/30 px-1.5 py-0.5 text-[9px] font-bold text-purple-300 uppercase">
+                                    {item.entryTypeTag}
+                                  </span>
+                                  <span className="text-sm text-purple-200 line-through">
+                                    {item.cleanTitle}
+                                  </span>
+                                </div>
+                                {item.details && (
+                                  <p className="mt-0.5 text-xs text-purple-300/60">
+                                    {item.details}
+                                  </p>
+                                )}
                               </div>
-                              {item.details && (
-                                <p className="mt-0.5 text-xs text-purple-300/60">
-                                  {item.details}
-                                </p>
-                              )}
                             </div>
+                            <span className="text-xs text-purple-300/70">
+                              {item.actualCategory || 'Personal'}
+                            </span>
                           </div>
-                          <span className="text-xs text-purple-300/70">
-                            {item.actualCategory || 'Personal'}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </section>
             </div>
 
-            {/* Right Side Column (Grouped Custom Lists - All Collapsed by Default) */}
+            {/* Right Side Column (Grouped Custom Lists with Hide/Show Button) */}
             <div className="space-y-6">
               <section className="rounded-xl border border-emerald-950 bg-zinc-950/90 p-5 sticky top-6">
-                <div className="mb-4 flex items-center justify-between">
-                  <h2 className="text-base font-semibold text-emerald-400">Custom Lists</h2>
-                  {activeList && (
-                    <button
-                      onClick={() => setActiveListId(null)}
-                      className="text-xs text-emerald-500 hover:underline"
-                    >
-                      ← Back to Folders
-                    </button>
-                  )}
-                </div>
-
-                {/* Create New List Box with Group / Folder Selector */}
-                <div className="mb-4 space-y-2 rounded-lg border border-zinc-800/80 bg-zinc-900/40 p-3">
-                  <div className="flex gap-2">
-                    <input
-                      className="rounded-md border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-sm text-white placeholder-zinc-500 outline-none focus:border-emerald-500 flex-1"
-                      placeholder="New list title..."
-                      value={newListTitle}
-                      onChange={(e) => setNewListTitle(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') handleCreateList();
-                      }}
-                    />
-                    <button
-                      disabled={saving}
-                      onClick={handleCreateList}
-                      className="rounded-md bg-emerald-500 px-3.5 py-1.5 text-sm font-semibold text-black hover:bg-emerald-400 disabled:opacity-50"
-                    >
-                      Add
-                    </button>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-base font-semibold text-emerald-400">Custom Lists</h2>
+                    <span className="rounded-full bg-zinc-900 border border-zinc-800 px-2 py-0.5 text-[11px] font-semibold text-emerald-400">
+                      {customLists.length}
+                    </span>
                   </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <select
-                      value={newListGroup}
-                      onChange={(e) => setNewListGroup(e.target.value)}
-                      className="rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-emerald-300 outline-none focus:border-emerald-500"
-                    >
-                      {availableListGroups.map((grp) => (
-                        <option key={grp} value={grp}>
-                          📁 {grp}
-                        </option>
-                      ))}
-                      <option value="__custom__">+ New Folder/Group...</option>
-                    </select>
-
-                    <select
-                      value={newListType}
-                      onChange={(e) => setNewListType(e.target.value)}
-                      className="rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-300 outline-none focus:border-emerald-500"
-                    >
-                      <option value="one-time">One-Time List</option>
-                      <option value="recurring">Recurring List</option>
-                    </select>
-                  </div>
-
-                  {newListGroup === '__custom__' && (
-                    <input
-                      className="w-full rounded border border-emerald-700 bg-zinc-950 px-2.5 py-1 text-xs text-white placeholder-zinc-500 outline-none"
-                      placeholder="Enter new folder/group name (e.g., Camping, Clients)..."
-                      value={customGroupInput}
-                      onChange={(e) => setCustomGroupInput(e.target.value)}
-                    />
-                  )}
-                </div>
-
-                {!activeList ? (
-                  <div>
-                    {customLists.length > 0 && (
-                      <div className="mb-3 flex flex-wrap gap-1">
-                        <button
-                          type="button"
-                          onClick={() => setListGroupFilter('All')}
-                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition ${
-                            listGroupFilter === 'All'
-                              ? 'bg-emerald-500 text-black font-semibold'
-                              : 'border border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200'
-                          }`}
-                        >
-                          All
-                        </button>
-                        {Array.from(new Set(customLists.map((l) => l.group || 'General'))).map(
-                          (grp) => (
-                            <button
-                              key={grp}
-                              type="button"
-                              onClick={() => setListGroupFilter(grp)}
-                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition ${
-                                listGroupFilter === grp
-                                  ? 'bg-emerald-500 text-black font-semibold'
-                                  : 'border border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200'
-                              }`}
-                            >
-                              {grp}
-                            </button>
-                          )
-                        )}
-                      </div>
+                  <div className="flex items-center gap-2">
+                    {activeList && !hideFoldersSection && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveListId(null)}
+                        className="text-xs text-emerald-500 hover:underline"
+                      >
+                        ← Back to Folders
+                      </button>
                     )}
-
-                    <div className="space-y-3">
-                      {customLists.length === 0 ? (
-                        <p className="text-xs text-zinc-500">
-                          No custom lists created yet. Pick a folder above, type a title, and hit Enter!
-                        </p>
-                      ) : (
-                        Object.entries(groupedCustomLists).map(([groupName, groupLists]) => {
-                          const isExpanded = Boolean(expandedGroups[groupName]);
-                          return (
-                            <div
-                              key={groupName}
-                              className="rounded-lg border border-zinc-800/90 bg-zinc-900/30 overflow-hidden"
-                            >
-                              <button
-                                type="button"
-                                onClick={() => toggleGroupCollapse(groupName)}
-                                className="flex w-full items-center justify-between bg-zinc-900/90 px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-emerald-400 hover:bg-zinc-800/80"
-                              >
-                                <span className="flex items-center gap-1.5">
-                                  <span>{isExpanded ? '📂' : '📁'}</span>
-                                  <span>{groupName}</span>
-                                </span>
-                                <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-400">
-                                  {groupLists.length}
-                                </span>
-                              </button>
-
-                              {isExpanded && (
-                                <div className="divide-y divide-zinc-800/60 p-2 space-y-1.5">
-                                  {groupLists.map((list) => {
-                                    const doneCount = list.items.filter((i) => i.checked).length;
-                                    return (
-                                      <div
-                                        key={list.id}
-                                        onClick={() => setActiveListId(list.id)}
-                                        className="flex cursor-pointer items-center justify-between rounded-md border border-zinc-800/60 bg-zinc-950/70 p-2.5 transition hover:border-emerald-500/80 hover:bg-zinc-900"
-                                      >
-                                        <div>
-                                          <p className="text-sm font-medium text-emerald-200">
-                                            {list.title}
-                                          </p>
-                                          <span className="mt-0.5 inline-block text-[10px] text-purple-300">
-                                            {list.listType === 'recurring'
-                                              ? '↻ Recurring List'
-                                              : '• One-Time List'}
-                                          </span>
-                                        </div>
-                                        <span className="rounded bg-zinc-800 px-2 py-0.5 text-xs text-zinc-400">
-                                          {doneCount}/{list.items.length}
-                                        </span>
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })
-                      )}
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setHideFoldersSection((prev) => !prev)}
+                      className="rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs font-medium text-emerald-300 transition hover:bg-zinc-800"
+                    >
+                      {hideFoldersSection ? 'Show' : 'Hide'}
+                    </button>
                   </div>
-                ) : (
-                  <div className="rounded-lg border border-emerald-800/80 bg-zinc-900/70 p-4">
-                    <div className="mb-3 flex flex-col gap-2">
-                      <div className="flex items-start justify-between gap-2">
-                        <h3 className="font-semibold text-emerald-300">{activeList.title}</h3>
-                        <div className="flex items-center gap-1.5">
-                          <a
-                            href={getCustomListEmailUrl(activeList)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="rounded border border-emerald-800 bg-emerald-950/50 px-2 py-1 text-xs text-emerald-300 hover:bg-emerald-900/60"
-                            title={`Email this checklist via Gmail (${GMAIL_USER})`}
-                          >
-                            ✉️ Email List
-                          </a>
-                          <button
-                            onClick={() => handleResetListChecks(activeList.id)}
-                            className="rounded border border-emerald-800 bg-emerald-950/50 px-2 py-1 text-xs text-emerald-300 hover:bg-emerald-900/60"
-                            title="Uncheck all items for your next run"
-                          >
-                            Reset Checks
-                          </button>
-                          <button
-                            onClick={() => handleDeleteCustomList(activeList.id)}
-                            className="text-xs text-red-400 hover:underline ml-1"
-                          >
-                            Delete
-                          </button>
-                        </div>
+                </div>
+
+                {!hideFoldersSection && (
+                  <div className="mt-4">
+                    {/* Create New List Box with Group / Folder Selector */}
+                    <div className="mb-4 space-y-2 rounded-lg border border-zinc-800/80 bg-zinc-900/40 p-3">
+                      <div className="flex gap-2">
+                        <input
+                          className="rounded-md border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-sm text-white placeholder-zinc-500 outline-none focus:border-emerald-500 flex-1"
+                          placeholder="New list title..."
+                          value={newListTitle}
+                          onChange={(e) => setNewListTitle(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') handleCreateList();
+                          }}
+                        />
+                        <button
+                          disabled={saving}
+                          onClick={handleCreateList}
+                          className="rounded-md bg-emerald-500 px-3.5 py-1.5 text-sm font-semibold text-black hover:bg-emerald-400 disabled:opacity-50"
+                        >
+                          Add
+                        </button>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="grid grid-cols-2 gap-2">
                         <select
-                          value={activeList.group || 'General'}
-                          onChange={(e) =>
-                            syncCustomListToSupabase(activeList.id, {
-                              group: e.target.value,
-                            })
-                          }
-                          className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[11px] text-emerald-300 outline-none"
+                          value={newListGroup}
+                          onChange={(e) => setNewListGroup(e.target.value)}
+                          className="rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-emerald-300 outline-none focus:border-emerald-500"
                         >
                           {availableListGroups.map((grp) => (
                             <option key={grp} value={grp}>
                               📁 {grp}
                             </option>
                           ))}
+                          <option value="__custom__">+ New Folder/Group...</option>
                         </select>
 
                         <select
-                          value={activeList.listType || 'one-time'}
-                          onChange={(e) =>
-                            syncCustomListToSupabase(activeList.id, {
-                              listType: e.target.value,
-                            })
-                          }
-                          className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[11px] text-purple-300 outline-none"
+                          value={newListType}
+                          onChange={(e) => setNewListType(e.target.value)}
+                          className="rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-300 outline-none focus:border-emerald-500"
                         >
-                          <option value="one-time">• One-Time</option>
-                          <option value="recurring">↻ Recurring</option>
+                          <option value="one-time">One-Time List</option>
+                          <option value="recurring">Recurring List</option>
                         </select>
                       </div>
-                    </div>
 
-                    <div className="mb-3 space-y-2 max-h-64 overflow-y-auto">
-                      {activeList.items.length === 0 ? (
-                        <p className="text-xs text-zinc-500">No items in this list yet.</p>
-                      ) : (
-                        activeList.items.map((itemObj, idx) => (
-                          <div
-                            key={idx}
-                            className="flex items-center justify-between rounded border border-zinc-800/60 bg-zinc-950/60 px-2.5 py-1.5 text-sm text-zinc-200"
-                          >
-                            <label className="flex cursor-pointer items-center gap-2.5 flex-1">
-                              <input
-                                type="checkbox"
-                                checked={Boolean(itemObj.checked)}
-                                onChange={() => handleToggleListItem(activeList.id, idx)}
-                                className="h-4 w-4 cursor-pointer rounded border-zinc-700 accent-emerald-500"
-                              />
-                              <span
-                                className={
-                                  itemObj.checked ? 'text-zinc-500 line-through' : 'text-zinc-100'
-                                }
-                              >
-                                {itemObj.text}
-                              </span>
-                            </label>
-                            <button
-                              onClick={() => handleRemoveListItem(activeList.id, idx)}
-                              className="ml-2 text-xs text-zinc-600 hover:text-red-400"
-                            >
-                              ✕
-                            </button>
-                          </div>
-                        ))
+                      {newListGroup === '__custom__' && (
+                        <input
+                          className="w-full rounded border border-emerald-700 bg-zinc-950 px-2.5 py-1 text-xs text-white placeholder-zinc-500 outline-none"
+                          placeholder="Enter new folder/group name (e.g., Camping, Clients)..."
+                          value={customGroupInput}
+                          onChange={(e) => setCustomGroupInput(e.target.value)}
+                        />
                       )}
                     </div>
 
-                    <div className="flex gap-2">
-                      <input
-                        className="rounded border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-xs text-white placeholder-zinc-600 outline-none focus:border-emerald-500 flex-1"
-                        placeholder="Add item and press Enter..."
-                        value={newItemText}
-                        onChange={(e) => setNewItemText(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') handleAddListItem();
-                        }}
-                      />
-                      <button
-                        disabled={saving}
-                        onClick={handleAddListItem}
-                        className="rounded bg-zinc-800 px-3 py-1 text-xs text-emerald-400 hover:bg-zinc-700 disabled:opacity-50"
-                      >
-                        Add
-                      </button>
-                    </div>
+                    {!activeList ? (
+                      <div>
+                        {customLists.length > 0 && (
+                          <div className="mb-3 flex flex-wrap gap-1">
+                            <button
+                              type="button"
+                              onClick={() => setListGroupFilter('All')}
+                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition ${
+                                listGroupFilter === 'All'
+                                  ? 'bg-emerald-500 text-black font-semibold'
+                                  : 'border border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200'
+                              }`}
+                            >
+                              All
+                            </button>
+                            {Array.from(new Set(customLists.map((l) => l.group || 'General'))).map(
+                              (grp) => (
+                                <button
+                                  key={grp}
+                                  type="button"
+                                  onClick={() => setListGroupFilter(grp)}
+                                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition ${
+                                    listGroupFilter === grp
+                                      ? 'bg-emerald-500 text-black font-semibold'
+                                      : 'border border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200'
+                                  }`}
+                                >
+                                  {grp}
+                                </button>
+                              )
+                            )}
+                          </div>
+                        )}
+
+                        <div className="space-y-3">
+                          {customLists.length === 0 ? (
+                            <p className="text-xs text-zinc-500">
+                              No custom lists created yet. Pick a folder above, type a title, and hit Enter!
+                            </p>
+                          ) : (
+                            Object.entries(groupedCustomLists).map(([groupName, groupLists]) => {
+                              const isExpanded = Boolean(expandedGroups[groupName]);
+                              return (
+                                <div
+                                  key={groupName}
+                                  className="rounded-lg border border-zinc-800/90 bg-zinc-900/30 overflow-hidden"
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleGroupCollapse(groupName)}
+                                    className="flex w-full items-center justify-between bg-zinc-900/90 px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-emerald-400 hover:bg-zinc-800/80"
+                                  >
+                                    <span className="flex items-center gap-1.5">
+                                      <span>{isExpanded ? '📂' : '📁'}</span>
+                                      <span>{groupName}</span>
+                                    </span>
+                                    <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-400">
+                                      {groupLists.length}
+                                    </span>
+                                  </button>
+
+                                  {isExpanded && (
+                                    <div className="divide-y divide-zinc-800/60 p-2 space-y-1.5">
+                                      {groupLists.map((list) => {
+                                        const doneCount = list.items.filter((i) => i.checked).length;
+                                        return (
+                                          <div
+                                            key={list.id}
+                                            onClick={() => setActiveListId(list.id)}
+                                            className="flex cursor-pointer items-center justify-between rounded-md border border-zinc-800/60 bg-zinc-950/70 p-2.5 transition hover:border-emerald-500/80 hover:bg-zinc-900"
+                                          >
+                                            <div>
+                                              <p className="text-sm font-medium text-emerald-200">
+                                                {list.title}
+                                              </p>
+                                              <span className="mt-0.5 inline-block text-[10px] text-purple-300">
+                                                {list.listType === 'recurring'
+                                                  ? '↻ Recurring List'
+                                                  : '• One-Time List'}
+                                              </span>
+                                            </div>
+                                            <span className="rounded bg-zinc-800 px-2 py-0.5 text-xs text-zinc-400">
+                                              {doneCount}/{list.items.length}
+                                            </span>
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="rounded-lg border border-emerald-800/80 bg-zinc-900/70 p-4">
+                        <div className="mb-3 flex flex-col gap-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <h3 className="font-semibold text-emerald-300">{activeList.title}</h3>
+                            <div className="flex items-center gap-1.5">
+                              <a
+                                href={getCustomListEmailUrl(activeList)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="rounded border border-emerald-800 bg-emerald-950/50 px-2 py-1 text-xs text-emerald-300 hover:bg-emerald-900/60"
+                                title={`Email this checklist via Gmail (${GMAIL_USER})`}
+                              >
+                                ✉️ Email List
+                              </a>
+                              <button
+                                onClick={() => handleResetListChecks(activeList.id)}
+                                className="rounded border border-emerald-800 bg-emerald-950/50 px-2 py-1 text-xs text-emerald-300 hover:bg-emerald-900/60"
+                                title="Uncheck all items for your next run"
+                              >
+                                Reset Checks
+                              </button>
+                              <button
+                                onClick={() => handleDeleteCustomList(activeList.id)}
+                                className="text-xs text-red-400 hover:underline ml-1"
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <select
+                              value={activeList.group || 'General'}
+                              onChange={(e) =>
+                                syncCustomListToSupabase(activeList.id, {
+                                  group: e.target.value,
+                                })
+                              }
+                              className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[11px] text-emerald-300 outline-none"
+                            >
+                              {availableListGroups.map((grp) => (
+                                <option key={grp} value={grp}>
+                                  📁 {grp}
+                                </option>
+                              ))}
+                            </select>
+
+                            <select
+                              value={activeList.listType || 'one-time'}
+                              onChange={(e) =>
+                                syncCustomListToSupabase(activeList.id, {
+                                  listType: e.target.value,
+                                })
+                              }
+                              className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[11px] text-purple-300 outline-none"
+                            >
+                              <option value="one-time">• One-Time</option>
+                              <option value="recurring">↻ Recurring</option>
+                            </select>
+                          </div>
+                        </div>
+
+                        <div className="mb-3 space-y-2 max-h-64 overflow-y-auto">
+                          {activeList.items.length === 0 ? (
+                            <p className="text-xs text-zinc-500">No items in this list yet.</p>
+                          ) : (
+                            activeList.items.map((itemObj, idx) => (
+                              <div
+                                key={idx}
+                                className="flex items-center justify-between rounded border border-zinc-800/60 bg-zinc-950/60 px-2.5 py-1.5 text-sm text-zinc-200"
+                              >
+                                <label className="flex cursor-pointer items-center gap-2.5 flex-1">
+                                  <input
+                                    type="checkbox"
+                                    checked={Boolean(itemObj.checked)}
+                                    onChange={() => handleToggleListItem(activeList.id, idx)}
+                                    className="h-4 w-4 cursor-pointer rounded border-zinc-700 accent-emerald-500"
+                                  />
+                                  <span
+                                    className={
+                                      itemObj.checked ? 'text-zinc-500 line-through' : 'text-zinc-100'
+                                    }
+                                  >
+                                    {itemObj.text}
+                                  </span>
+                                </label>
+                                <button
+                                  onClick={() => handleRemoveListItem(activeList.id, idx)}
+                                  className="ml-2 text-xs text-zinc-600 hover:text-red-400"
+                                >
+                                  ✕
+                                </button>
+                              </div>
+                            ))
+                          )}
+                        </div>
+
+                        <div className="flex gap-2">
+                          <input
+                            className="rounded border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-xs text-white placeholder-zinc-600 outline-none focus:border-emerald-500 flex-1"
+                            placeholder="Add item and press Enter..."
+                            value={newItemText}
+                            onChange={(e) => setNewItemText(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') handleAddListItem();
+                            }}
+                          />
+                          <button
+                            disabled={saving}
+                            onClick={handleAddListItem}
+                            className="rounded bg-zinc-800 px-3 py-1 text-xs text-emerald-400 hover:bg-zinc-700 disabled:opacity-50"
+                          >
+                            Add
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </section>
