@@ -157,13 +157,23 @@ function LifeHQPage() {
   const [newListGroup, setNewListGroup] = useState('Work / Production');
   const [customGroupInput, setCustomGroupInput] = useState('');
   const [listGroupFilter, setListGroupFilter] = useState('All');
-  const [collapsedGroups, setCollapsedGroups] = useState(() => {
-    const initial = {};
-    DEFAULT_LIST_GROUPS.forEach((g) => {
-      initial[g] = true;
-    });
-    return initial;
-  });
+  const [collapsedGroups, setCollapsedGroups] = useState({});
+
+  // Automatically collapse any custom list groups on initial load
+  useEffect(() => {
+    if (customLists.length > 0) {
+      setCollapsedGroups((prev) => {
+        const next = { ...prev };
+        customLists.forEach((l) => {
+          const g = l.group || 'General';
+          if (next[g] === undefined) {
+            next[g] = true; // Default to collapsed
+          }
+        });
+        return next;
+      });
+    }
+  }, [customLists]);
   const [newItemText, setNewItemText] = useState('');
 
   // Initialize Local Dates, Boundaries, and Live Clock on Mount
