@@ -150,7 +150,7 @@ function LifeHQPage() {
     custom_days: 3,
   });
 
-  // Custom Side Lists UI State (Folders start collapsed by default)
+  // Custom Side Lists UI State
   const [activeListId, setActiveListId] = useState(null);
   const [newListTitle, setNewListTitle] = useState('');
   const [newListType, setNewListType] = useState('one-time');
@@ -158,22 +158,6 @@ function LifeHQPage() {
   const [customGroupInput, setCustomGroupInput] = useState('');
   const [listGroupFilter, setListGroupFilter] = useState('All');
   const [collapsedGroups, setCollapsedGroups] = useState({});
-
-  // Automatically collapse any custom list groups on initial load
-  useEffect(() => {
-    if (customLists.length > 0) {
-      setCollapsedGroups((prev) => {
-        const next = { ...prev };
-        customLists.forEach((l) => {
-          const g = l.group || 'General';
-          if (next[g] === undefined) {
-            next[g] = true; // Default to collapsed
-          }
-        });
-        return next;
-      });
-    }
-  }, [customLists]);
   const [newItemText, setNewItemText] = useState('');
 
   // Initialize Local Dates, Boundaries, and Live Clock on Mount
@@ -229,6 +213,22 @@ function LifeHQPage() {
     loadItems();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Automatically collapse all custom list groups on initial load
+  useEffect(() => {
+    if (customLists.length > 0) {
+      setCollapsedGroups((prev) => {
+        const next = { ...prev };
+        customLists.forEach((l) => {
+          const g = l.group || 'General';
+          if (next[g] === undefined) {
+            next[g] = true;
+          }
+        });
+        return next;
+      });
+    }
+  }, [customLists]);
 
   async function supabaseRequest(path, options = {}) {
     const res = await fetch(`${SUPABASE_URL}${path}`, {
@@ -1989,7 +1989,7 @@ function LifeHQPage() {
               </section>
             </div>
 
-            {/* Right Side Column (Grouped Custom Lists - Collapsed by default) */}
+            {/* Right Side Column (Grouped Custom Lists - All Collapsed by Default) */}
             <div className="space-y-6">
               <section className="rounded-xl border border-emerald-950 bg-zinc-950/90 p-5 sticky top-6">
                 <div className="mb-4 flex items-center justify-between">
