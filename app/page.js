@@ -351,7 +351,7 @@ function LifeHQPage() {
     return groups;
   }, [customLists, listGroupFilter]);
 
-  // Check both date AND time to determine if task is overdue
+  // Check both date AND scheduled time to determine if task is overdue
   function deriveStatus(item, extractedTime) {
     if (item.completed_at || item.status === 'completed') return 'completed';
     if (!todayStr || !item.due_date) return 'open';
@@ -637,6 +637,7 @@ function LifeHQPage() {
         ? `${form.title.trim()} — ${form.details.trim()}`
         : form.title.trim();
 
+      // Automatically default to todayStr if date was cleared
       const datePart = form.due_date || todayStr || toDateInputValue(new Date());
       const timePart = (form.due_time || '').trim();
 
@@ -960,7 +961,7 @@ function LifeHQPage() {
       `${typeLabel}: ${item.cleanTitle}`,
       `Category: ${item.actualCategory || 'Personal'}`,
       `Priority: ${item.priority || 'Medium'}`,
-      `Due: ${dueText}`,
+      `Scheduled: ${dueText}`,
     ];
     if (item.details) {
       bodyLines.push('', 'Details / Notes:', item.details);
@@ -1353,6 +1354,11 @@ function LifeHQPage() {
                                   >
                                     {item.cleanTitle}
                                   </p>
+                                  {isOverdue && (
+                                    <span className="rounded bg-red-600 px-1.5 py-0.2 text-[9px] font-extrabold uppercase text-white">
+                                      OVERDUE
+                                    </span>
+                                  )}
                                 </div>
                                 {item.dueTime && (
                                   <p className="mt-0.5 text-xs text-emerald-400">
@@ -1434,12 +1440,15 @@ function LifeHQPage() {
                     </select>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="time"
-                      className="rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-white outline-none"
-                      value={form.due_time}
-                      onChange={(e) => setForm((f) => ({ ...f, due_time: e.target.value }))}
-                    />
+                    <div className="flex items-center gap-1.5 rounded-md border border-emerald-800/70 bg-zinc-900 px-2 py-1">
+                      <span className="text-[10px] font-semibold text-emerald-400">⏰ Time:</span>
+                      <input
+                        type="time"
+                        className="w-full bg-transparent text-xs text-white outline-none"
+                        value={form.due_time}
+                        onChange={(e) => setForm((f) => ({ ...f, due_time: e.target.value }))}
+                      />
+                    </div>
                     <select
                       className="rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-white outline-none"
                       value={form.priority}
@@ -1482,7 +1491,7 @@ function LifeHQPage() {
                   />
                   <div>
                     <p className="text-xs font-medium text-emerald-400">
-                      Daily Progress (Due Today)
+                      Daily Progress (Scheduled Today)
                     </p>
                     <p className="mt-0.5 text-lg font-bold text-white">
                       {todayDoneCount} done, {todayLeftCount} left
@@ -1491,7 +1500,7 @@ function LifeHQPage() {
                 </div>
               </section>
 
-              {/* Add Task Bar */}
+              {/* Add Task Bar with Explicit Scheduled Time & Optional Date */}
               <section className="rounded-xl border border-emerald-950 bg-zinc-950/90 p-3.5">
                 <form
                   onSubmit={addItem}
@@ -1506,7 +1515,7 @@ function LifeHQPage() {
                   />
 
                   <select
-                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-amber-300 font-semibold outline-none focus:border-emerald-500 sm:col-span-3"
+                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-amber-300 font-semibold outline-none focus:border-emerald-500 sm:col-span-2"
                     value={form.entry_type}
                     onChange={(e) => setForm((f) => ({ ...f, entry_type: e.target.value }))}
                   >
@@ -1518,7 +1527,7 @@ function LifeHQPage() {
                   </select>
 
                   <select
-                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500 sm:col-span-4"
+                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500 sm:col-span-3"
                     value={form.category}
                     onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
                   >
@@ -1530,13 +1539,13 @@ function LifeHQPage() {
                   </select>
 
                   <select
-                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500 sm:col-span-3"
+                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500 sm:col-span-2"
                     value={form.priority}
                     onChange={(e) => setForm((f) => ({ ...f, priority: e.target.value }))}
                   >
-                    <option value="Low">Low Priority</option>
-                    <option value="Medium">Medium Priority</option>
-                    <option value="High">High Priority</option>
+                    <option value="Low">Low</option>
+                    <option value="Medium">Medium</option>
+                    <option value="High">High</option>
                   </select>
 
                   <textarea
@@ -1547,31 +1556,40 @@ function LifeHQPage() {
                     onChange={(e) => setForm((f) => ({ ...f, details: e.target.value }))}
                   />
 
-                  <input
-                    type="date"
-                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500 sm:col-span-3"
-                    value={form.due_date}
-                    onChange={(e) => setForm((f) => ({ ...f, due_date: e.target.value }))}
-                    required
-                  />
-                  <div className="flex items-center gap-1 sm:col-span-3">
+                  {/* Scheduled Time Box (Primary) */}
+                  <div className="flex items-center justify-between gap-1.5 rounded-md border border-emerald-800/80 bg-zinc-900/90 px-2.5 py-1.5 sm:col-span-4">
+                    <span className="text-xs font-semibold text-emerald-400 shrink-0">
+                      ⏰ Scheduled Time:
+                    </span>
                     <input
                       type="time"
-                      className="w-full rounded-md border border-zinc-800 bg-zinc-900/90 px-2.5 py-2 text-sm text-white outline-none focus:border-emerald-500"
+                      className="w-full bg-transparent text-sm text-white outline-none"
                       value={form.due_time}
                       onChange={(e) => setForm((f) => ({ ...f, due_time: e.target.value }))}
-                      title="Optional Time of Day"
+                      title="Set a scheduled time (triggers Overdue alert once time passes)"
                     />
                     {form.due_time && (
                       <button
                         type="button"
                         onClick={() => setForm((f) => ({ ...f, due_time: '' }))}
-                        className="rounded px-1.5 py-1 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-white"
-                        title="Clear time"
+                        className="rounded px-1 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-white"
+                        title="Clear scheduled time"
                       >
                         ✕
                       </button>
                     )}
+                  </div>
+
+                  {/* Date Box (Defaults to Today) */}
+                  <div className="flex items-center justify-between gap-1.5 rounded-md border border-zinc-800 bg-zinc-900/90 px-2.5 py-1.5 sm:col-span-3">
+                    <span className="text-xs text-zinc-400 shrink-0">📅 Date:</span>
+                    <input
+                      type="date"
+                      className="w-full bg-transparent text-sm text-white outline-none"
+                      value={form.due_date}
+                      onChange={(e) => setForm((f) => ({ ...f, due_date: e.target.value }))}
+                      title="Defaults to Today if left as-is"
+                    />
                   </div>
 
                   <select
@@ -1587,26 +1605,25 @@ function LifeHQPage() {
                   </select>
 
                   {form.recurrence === 'custom' ? (
-                    <div className="flex items-center gap-1.5 sm:col-span-2">
+                    <div className="flex items-center gap-1 sm:col-span-1">
                       <input
                         type="number"
                         min="1"
                         max="365"
-                        className="w-full rounded-md border border-zinc-800 bg-zinc-900/90 px-2.5 py-2 text-sm text-white outline-none focus:border-emerald-500"
+                        className="w-full rounded-md border border-zinc-800 bg-zinc-900/90 px-2 py-2 text-sm text-white outline-none focus:border-emerald-500"
                         value={form.custom_days}
                         onChange={(e) =>
                           setForm((f) => ({ ...f, custom_days: e.target.value }))
                         }
                         placeholder="Days"
                       />
-                      <span className="text-xs text-zinc-400">d</span>
                     </div>
                   ) : null}
 
                   <button
                     disabled={saving}
                     className={`rounded-md bg-emerald-500 px-4 py-2 text-sm font-semibold text-black transition hover:bg-emerald-400 disabled:opacity-50 ${
-                      form.recurrence === 'custom' ? 'sm:col-span-1' : 'sm:col-span-3'
+                      form.recurrence === 'custom' ? 'sm:col-span-1' : 'sm:col-span-2'
                     }`}
                     type="submit"
                   >
@@ -1751,18 +1768,13 @@ function LifeHQPage() {
                                 }
                               />
 
-                              <input
-                                type="date"
-                                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm text-white sm:col-span-2"
-                                value={editForm.due_date || ''}
-                                onChange={(e) =>
-                                  setEditForm((f) => ({ ...f, due_date: e.target.value }))
-                                }
-                              />
-                              <div className="flex items-center gap-1 sm:col-span-2">
+                              <div className="flex items-center gap-1.5 rounded border border-emerald-700/70 bg-zinc-900 px-2.5 py-1.5 sm:col-span-2">
+                                <span className="text-xs font-semibold text-emerald-400 shrink-0">
+                                  ⏰ Time:
+                                </span>
                                 <input
                                   type="time"
-                                  className="w-full rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-sm text-white"
+                                  className="w-full bg-transparent text-sm text-white outline-none"
                                   value={editForm.due_time || ''}
                                   onChange={(e) =>
                                     setEditForm((f) => ({ ...f, due_time: e.target.value }))
@@ -1774,13 +1786,26 @@ function LifeHQPage() {
                                     onClick={() =>
                                       setEditForm((f) => ({ ...f, due_time: '' }))
                                     }
-                                    className="rounded bg-zinc-800 px-2 py-1 text-xs text-zinc-300 hover:bg-zinc-700"
+                                    className="rounded bg-zinc-800 px-1.5 py-0.5 text-xs text-zinc-300 hover:bg-zinc-700"
                                     title="Remove time"
                                   >
                                     ✕
                                   </button>
                                 )}
                               </div>
+
+                              <div className="flex items-center gap-1.5 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 sm:col-span-2">
+                                <span className="text-xs text-zinc-400 shrink-0">📅 Date:</span>
+                                <input
+                                  type="date"
+                                  className="w-full bg-transparent text-sm text-white outline-none"
+                                  value={editForm.due_date || ''}
+                                  onChange={(e) =>
+                                    setEditForm((f) => ({ ...f, due_date: e.target.value }))
+                                  }
+                                />
+                              </div>
+
                               <select
                                 className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm text-emerald-300 sm:col-span-2"
                                 value={editForm.recurrence}
@@ -1874,10 +1899,13 @@ function LifeHQPage() {
                                       className={`rounded border px-2 py-0.5 text-xs font-medium ${
                                         isOverdue
                                           ? 'border-red-500 bg-red-950/90 text-red-200'
+                                          : item.dueTime
+                                          ? 'border-emerald-700/80 bg-emerald-950/50 text-emerald-200'
                                           : 'border-zinc-800 bg-zinc-900 text-zinc-300'
                                       }`}
                                     >
-                                      Due: {formatDueBadge(item.fullDueDateTime, todayStr, tomorrowStr)}
+                                      {item.dueTime ? '⏰ Scheduled: ' : '📅 '}
+                                      {formatDueBadge(item.fullDueDateTime, todayStr, tomorrowStr)}
                                     </span>
                                     {item.recurrenceType !== 'none' && (
                                       <span className="rounded border border-purple-800/80 bg-purple-950/60 px-2 py-0.5 text-xs text-purple-300">
