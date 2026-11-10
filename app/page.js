@@ -1297,10 +1297,10 @@ function LifeHQPage() {
               </section>
             </div>
 
-            {/* Right Column: Selected Day Inspector + Quick Add */}
+            {/* Right Column: Selected Day Inspector (Fits 5 Visible Entries) + Quick Add */}
             <div className="space-y-6">
               <section className="rounded-xl border border-emerald-950 bg-zinc-950/90 p-5 sticky top-6">
-                <div className="mb-4 flex items-center justify-between border-b border-zinc-800 pb-3">
+                <div className="mb-3 flex items-center justify-between border-b border-zinc-800 pb-3">
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
                       Selected Date
@@ -1314,8 +1314,8 @@ function LifeHQPage() {
                   </span>
                 </div>
 
-                {/* Selected Date Entries List */}
-                <div className="mb-5 space-y-2.5 max-h-80 overflow-y-auto pr-1">
+                {/* Selected Date Entries List — Expanded height so 5 entries fit cleanly */}
+                <div className="mb-4 space-y-2 max-h-[480px] overflow-y-auto pr-1">
                   {selectedDayItems.length === 0 ? (
                     <p className="text-xs text-zinc-500 py-4 text-center border border-dashed border-zinc-800 rounded-lg">
                       No open entries scheduled for this day. Use the form below to add one!
@@ -1326,7 +1326,7 @@ function LifeHQPage() {
                       return (
                         <div
                           key={item.id}
-                          className={`rounded-lg border p-3 ${
+                          className={`rounded-lg border p-2.5 ${
                             isOverdue
                               ? 'border-red-600/80 bg-red-950/30'
                               : 'border-zinc-800 bg-zinc-900/60'
@@ -1364,7 +1364,7 @@ function LifeHQPage() {
                                     {item.details}
                                   </p>
                                 )}
-                                <div className="mt-2 flex flex-wrap gap-1.5">
+                                <div className="mt-1.5 flex flex-wrap gap-1.5">
                                   <a
                                     href={buildGoogleCalendarEventUrl(item, todayStr)}
                                     target="_blank"
