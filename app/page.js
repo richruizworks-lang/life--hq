@@ -4,6 +4,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 
 const GMAIL_USER = 'one80carm@gmail.com';
 
+const URGENT_PRIORITY = 'DEADLINE APPROACHING NEEDS IMMEDIATE ATTENTION';
+
 const CATEGORIES = [
   'Personal',
   'Personal Growth',
@@ -60,7 +62,7 @@ function buildGoogleCalendarEventUrl(item, todayStr) {
   const text = `[${typeLabel}] ${item.cleanTitle}`;
   const detailsLines = [
     `Category: ${item.actualCategory || 'Personal'}`,
-    `Priority: ${item.priority || 'Medium'}`,
+    `Priority: ${item.displayPriority || item.priority || 'Medium'}`,
   ];
   if (item.details) {
     detailsLines.push('', item.details);
@@ -379,6 +381,11 @@ function LifeHQPage() {
             : dateOnly
           : '';
 
+        const displayPriority =
+          meta.urgent || i.priority === URGENT_PRIORITY
+            ? URGENT_PRIORITY
+            : i.priority || 'Medium';
+
         return {
           ...i,
           cleanTitle: parsedTitle.title,
@@ -389,6 +396,8 @@ function LifeHQPage() {
           recurrenceDays: meta.recDays,
           dueTime: timePart,
           fullDueDateTime,
+          displayPriority,
+          isUrgent: displayPriority === URGENT_PRIORITY,
           status: deriveStatus(i, timePart),
         };
       }),
@@ -618,7 +627,8 @@ function LifeHQPage() {
   const todayLeftCount = dueTodayItems.length;
   const progress = todayTotalCount ? Math.round((todayDoneCount / todayTotalCount) * 100) : 0;
 
-  function getStrictPriority(p) {
+  function getStrictDbPriority(p) {
+    if (p === URGENT_PRIORITY) return 'High';
     const val = (p || 'Medium').toLowerCase();
     if (val === 'high') return 'High';
     if (val === 'low') return 'Low';
@@ -637,19 +647,20 @@ function LifeHQPage() {
         ? `${form.title.trim()} — ${form.details.trim()}`
         : form.title.trim();
 
-      // Automatically default to todayStr if date was cleared
       const datePart = form.due_date || todayStr || toDateInputValue(new Date());
       const timePart = (form.due_time || '').trim();
+      const isUrgent = form.priority === URGENT_PRIORITY;
 
       const encodedCategory = encodeCategoryMeta(
         form.category || 'Personal',
         form.entry_type || 'task',
         form.recurrence,
         form.custom_days,
-        timePart
+        timePart,
+        isUrgent
       );
 
-      const priorityToSave = getStrictPriority(form.priority);
+      const priorityToSave = getStrictDbPriority(form.priority);
 
       await supabaseRequest('/rest/v1/tasks', {
         method: 'POST',
@@ -687,7 +698,10 @@ function LifeHQPage() {
     const meta = parseCategoryMeta(item.category);
     const datePart = item.due_date ? item.due_date.slice(0, 10) : todayStr;
     const timePart = meta.dueTime || '';
-    const currentPriority = getStrictPriority(item.priority);
+    const currentPriority =
+      meta.urgent || item.priority === URGENT_PRIORITY
+        ? URGENT_PRIORITY
+        : getStrictDbPriority(item.priority);
 
     setEditingId(item.id);
     setEditForm({
@@ -714,16 +728,18 @@ function LifeHQPage() {
 
       const datePart = editForm.due_date || todayStr || toDateInputValue(new Date());
       const timePart = (editForm.due_time || '').trim();
+      const isUrgent = editForm.priority === URGENT_PRIORITY;
 
       const encodedCategory = encodeCategoryMeta(
         editForm.category || 'Personal',
         editForm.entry_type || 'task',
         editForm.recurrence,
         editForm.custom_days,
-        timePart
+        timePart,
+        isUrgent
       );
 
-      const priorityToSave = getStrictPriority(editForm.priority);
+      const priorityToSave = getStrictDbPriority(editForm.priority);
 
       await supabaseRequest(`/rest/v1/tasks?id=eq.${id}`, {
         method: 'PATCH',
@@ -775,7 +791,7 @@ function LifeHQPage() {
               {
                 title: fullNextTitle,
                 category: item.category,
-                priority: getStrictPriority(item.priority),
+                priority: getStrictDbPriority(item.priority),
                 due_date: nextDateOnly,
                 entry_type: 'task',
                 completed_at: null,
@@ -960,7 +976,7 @@ function LifeHQPage() {
     const bodyLines = [
       `${typeLabel}: ${item.cleanTitle}`,
       `Category: ${item.actualCategory || 'Personal'}`,
-      `Priority: ${item.priority || 'Medium'}`,
+      `Priority: ${item.displayPriority || item.priority || 'Medium'}`,
       `Scheduled: ${dueText}`,
     ];
     if (item.details) {
@@ -1274,6 +1290,8 @@ function LifeHQPage() {
                                 className={`truncate rounded px-1 py-0.5 text-[10px] font-medium ${
                                   isItemOverdue
                                     ? 'bg-red-950/80 text-red-200 border border-red-700/60'
+                                    : it.isUrgent
+                                    ? 'bg-orange-950/90 text-orange-200 border border-orange-500/80'
                                     : it.entryTypeTag === 'event'
                                     ? 'bg-amber-950/70 text-amber-300 border border-amber-700/40'
                                     : 'bg-emerald-950/70 text-emerald-300'
@@ -1330,6 +1348,8 @@ function LifeHQPage() {
                           className={`rounded-lg border p-2.5 ${
                             isOverdue
                               ? 'border-red-600/80 bg-red-950/30'
+                              : item.isUrgent
+                              ? 'border-orange-500/80 bg-orange-950/25'
                               : 'border-zinc-800 bg-zinc-900/60'
                           }`}
                         >
@@ -1360,6 +1380,11 @@ function LifeHQPage() {
                                     </span>
                                   )}
                                 </div>
+                                {item.isUrgent && (
+                                  <div className="mt-1">
+                                    <PriorityBadge priority={item.displayPriority} />
+                                  </div>
+                                )}
                                 {item.dueTime && (
                                   <p className="mt-0.5 text-xs text-emerald-400">
                                     ⏰ {formatDueBadge(item.fullDueDateTime, todayStr, tomorrowStr)}
@@ -1439,9 +1464,11 @@ function LifeHQPage() {
                       ))}
                     </select>
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="flex items-center gap-1.5 rounded-md border border-emerald-800/70 bg-zinc-900 px-2 py-1">
-                      <span className="text-[10px] font-semibold text-emerald-400">⏰ Time:</span>
+                  <div className="grid grid-cols-1 gap-2">
+                    <div className="flex items-center gap-1.5 rounded-md border border-emerald-800/70 bg-zinc-900 px-2.5 py-1.5">
+                      <span className="text-[10px] font-semibold text-emerald-400 shrink-0">
+                        ⏰ Scheduled Time:
+                      </span>
                       <input
                         type="time"
                         className="w-full bg-transparent text-xs text-white outline-none"
@@ -1457,6 +1484,7 @@ function LifeHQPage() {
                       <option value="Low">Low Priority</option>
                       <option value="Medium">Medium Priority</option>
                       <option value="High">High Priority</option>
+                      <option value={URGENT_PRIORITY}>🔥 {URGENT_PRIORITY}</option>
                     </select>
                   </div>
                   <textarea
@@ -1500,7 +1528,7 @@ function LifeHQPage() {
                 </div>
               </section>
 
-              {/* Add Task Bar with Explicit Scheduled Time & Optional Date */}
+              {/* Add Task Bar with Explicit Scheduled Time & New Urgent Priority */}
               <section className="rounded-xl border border-emerald-950 bg-zinc-950/90 p-3.5">
                 <form
                   onSubmit={addItem}
@@ -1527,7 +1555,7 @@ function LifeHQPage() {
                   </select>
 
                   <select
-                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500 sm:col-span-3"
+                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500 sm:col-span-2"
                     value={form.category}
                     onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
                   >
@@ -1539,13 +1567,14 @@ function LifeHQPage() {
                   </select>
 
                   <select
-                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500 sm:col-span-2"
+                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500 sm:col-span-3"
                     value={form.priority}
                     onChange={(e) => setForm((f) => ({ ...f, priority: e.target.value }))}
                   >
-                    <option value="Low">Low</option>
-                    <option value="Medium">Medium</option>
-                    <option value="High">High</option>
+                    <option value="Low">Low Priority</option>
+                    <option value="Medium">Medium Priority</option>
+                    <option value="High">High Priority</option>
+                    <option value={URGENT_PRIORITY}>🔥 {URGENT_PRIORITY}</option>
                   </select>
 
                   <textarea
@@ -1704,13 +1733,15 @@ function LifeHQPage() {
                           className={`p-4 transition ${
                             isOverdue
                               ? 'border-l-4 border-l-red-500 bg-red-950/35 shadow-[inset_0_0_25px_rgba(239,68,68,0.15)]'
+                              : item.isUrgent
+                              ? 'border-l-4 border-l-orange-500 bg-orange-950/20'
                               : ''
                           }`}
                         >
                           {editingId === item.id ? (
                             <div className="grid grid-cols-1 gap-2 sm:grid-cols-6">
                               <input
-                                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm text-white sm:col-span-3"
+                                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm text-white sm:col-span-2"
                                 value={editForm.title}
                                 onChange={(e) =>
                                   setEditForm((f) => ({ ...f, title: e.target.value }))
@@ -1747,7 +1778,7 @@ function LifeHQPage() {
                               </select>
 
                               <select
-                                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm text-white sm:col-span-1"
+                                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm text-white sm:col-span-2"
                                 value={editForm.priority}
                                 onChange={(e) =>
                                   setEditForm((f) => ({ ...f, priority: e.target.value }))
@@ -1756,6 +1787,7 @@ function LifeHQPage() {
                                 <option value="Low">Low</option>
                                 <option value="Medium">Medium</option>
                                 <option value="High">High</option>
+                                <option value={URGENT_PRIORITY}>🔥 {URGENT_PRIORITY}</option>
                               </select>
 
                               <textarea
@@ -1894,7 +1926,7 @@ function LifeHQPage() {
                                     <span className="rounded border border-emerald-800/80 bg-emerald-950/60 px-2 py-0.5 text-xs text-emerald-300">
                                       {item.actualCategory || 'Personal'}
                                     </span>
-                                    <PriorityBadge priority={item.priority} />
+                                    <PriorityBadge priority={item.displayPriority} />
                                     <span
                                       className={`rounded border px-2 py-0.5 text-xs font-medium ${
                                         isOverdue
@@ -2379,6 +2411,13 @@ function TabButton({ active = false, onClick = () => {}, label = '' }) {
 }
 
 function PriorityBadge({ priority = 'Medium' }) {
+  if (priority === URGENT_PRIORITY) {
+    return (
+      <span className="animate-pulse rounded border border-orange-500 bg-orange-600/90 px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-wide text-white shadow-[0_0_10px_rgba(249,115,22,0.5)]">
+        🔥 {URGENT_PRIORITY}
+      </span>
+    );
+  }
   const p = (priority || 'Medium').toLowerCase();
   const styles = {
     high: 'border-red-900/80 bg-red-950/60 text-red-300',
@@ -2449,7 +2488,14 @@ function parseTitleAndDetails(rawTitle) {
   return { title: rawTitle.trim(), details: '' };
 }
 
-function encodeCategoryMeta(categoryName, entryType, recurrenceType, customDays, dueTime) {
+function encodeCategoryMeta(
+  categoryName,
+  entryType,
+  recurrenceType,
+  customDays,
+  dueTime,
+  urgent = false
+) {
   const cat = categoryName || 'Personal';
   const et = entryType || 'task';
   const rec = recurrenceType || 'none';
@@ -2463,11 +2509,21 @@ function encodeCategoryMeta(categoryName, entryType, recurrenceType, customDays,
     rec,
     days,
     t,
+    urgent: Boolean(urgent),
   });
 }
 
 function parseCategoryMeta(rawCategory) {
-  if (!rawCategory) return { category: 'Personal', entryType: 'task', recType: 'none', recDays: 3, dueTime: '' };
+  if (!rawCategory) {
+    return {
+      category: 'Personal',
+      entryType: 'task',
+      recType: 'none',
+      recDays: 3,
+      dueTime: '',
+      urgent: false,
+    };
+  }
 
   if (rawCategory.startsWith('{')) {
     try {
@@ -2479,6 +2535,7 @@ function parseCategoryMeta(rawCategory) {
           recType: obj.rec || 'none',
           recDays: obj.days || 3,
           dueTime: obj.t || '',
+          urgent: Boolean(obj.urgent),
         };
       }
     } catch {
@@ -2486,7 +2543,14 @@ function parseCategoryMeta(rawCategory) {
     }
   }
 
-  return { category: rawCategory, entryType: 'task', recType: 'none', recDays: 3, dueTime: '' };
+  return {
+    category: rawCategory,
+    entryType: 'task',
+    recType: 'none',
+    recDays: 3,
+    dueTime: '',
+    urgent: false,
+  };
 }
 
 function formatRecurrenceLabel(type, days) {
