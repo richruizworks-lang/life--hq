@@ -6,6 +6,18 @@ const GMAIL_USER = 'one80carm@gmail.com';
 
 const URGENT_PRIORITY = 'DEADLINE APPROACHING NEEDS IMMEDIATE ATTENTION';
 
+// Weekly NOZONE Schedule (0 = Sunday ... 6 = Saturday)
+// startMin & endMin represent the blocked window in minutes from midnight (0 - 1440)
+const NOZONE_SCHEDULE = {
+  0: null, // Sunday: Open (No banner)
+  1: { label: 'NOZONE UNTIL 11 AM', startMin: 0, endMin: 11 * 60 }, // Monday: Blocked 12am - 11am
+  2: { label: 'NOZONE 12 PM - 8 PM', startMin: 12 * 60, endMin: 20 * 60 }, // Tuesday: Blocked 12pm - 8pm
+  3: { label: 'NOZONE UNTIL 8 PM', startMin: 0, endMin: 20 * 60 }, // Wednesday: Blocked 12am - 8pm
+  4: null, // Thursday: Open (No banner)
+  5: { label: 'NOZONE 12 PM - 8 PM', startMin: 12 * 60, endMin: 20 * 60 }, // Friday: Blocked 12pm - 8pm
+  6: { label: 'NOZONE 12 PM - 4 PM', startMin: 12 * 60, endMin: 16 * 60 }, // Saturday: Blocked 12pm - 4pm
+};
+
 const CATEGORIES = [
   'Personal',
   'Personal Growth',
@@ -117,10 +129,11 @@ function LifeHQPage() {
   const [calendarMonthDate, setCalendarMonthDate] = useState(null);
   const [selectedCalendarDate, setSelectedCalendarDate] = useState('');
 
-  // Date & Live Time Strings
+  // Date, Day of Week & Live Time Strings
   const [todayStr, setTodayStr] = useState('');
   const [tomorrowStr, setTomorrowStr] = useState('');
   const [nowTimeStr, setNowTimeStr] = useState('');
+  const [currentDayIndex, setCurrentDayIndex] = useState(null);
   const [dateBoundaries, setDateBoundaries] = useState({
     rotwEnd: '',
     weekendStart: '',
@@ -175,11 +188,13 @@ function LifeHQPage() {
       const hh = String(now.getHours()).padStart(2, '0');
       const mm = String(now.getMinutes()).padStart(2, '0');
 
+      const dayOfWeek = now.getDay();
+
       setTodayStr(tStr);
       setTomorrowStr(tmStr);
       setNowTimeStr(`${hh}:${mm}`);
+      setCurrentDayIndex(dayOfWeek);
 
-      const dayOfWeek = now.getDay();
       let rotwEndDate = new Date(now);
       rotwEndDate.setDate(now.getDate() + 4);
 
@@ -213,6 +228,25 @@ function LifeHQPage() {
     const timer = setInterval(updateClockAndDates, 30000);
     return () => clearInterval(timer);
   }, []);
+
+  // Compute Active NOZONE Banner State
+  const noZoneInfo = useMemo(() => {
+    if (currentDayIndex === null) return null;
+    const rule = NOZONE_SCHEDULE[currentDayIndex];
+    if (!rule) return null; // Sunday or Thursday (Open days)
+
+    let isBlockingNow = false;
+    if (nowTimeStr && nowTimeStr.includes(':')) {
+      const [hh, mm] = nowTimeStr.split(':').map(Number);
+      const currentMinutes = (hh || 0) * 60 + (mm || 0);
+      isBlockingNow = currentMinutes >= rule.startMin && currentMinutes < rule.endMin;
+    }
+
+    return {
+      ...rule,
+      isBlockingNow,
+    };
+  }, [currentDayIndex, nowTimeStr]);
 
   // Load Tasks & Custom Lists from Supabase
   useEffect(() => {
@@ -1040,14 +1074,45 @@ function LifeHQPage() {
 
   return (
     <main className="min-h-screen bg-black text-zinc-100">
-      <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+        {/* TOP NOZONE BANNER (Hidden on Open Days: Sunday & Thursday) */}
+        {noZoneInfo && (
+          <div
+            className={`mb-5 flex flex-col sm:flex-row items-center justify-between gap-2 rounded-xl border px-4 py-3 text-center sm:text-left transition ${
+              noZoneInfo.isBlockingNow
+                ? 'border-red-500 bg-red-950/60 text-red-100 shadow-[0_0_20px_rgba(239,68,68,0.25)]'
+                : 'border-emerald-800/80 bg-emerald-950/30 text-emerald-200'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
+              <span
+                className={`rounded-md px-2.5 py-0.5 text-xs font-black uppercase tracking-wider ${
+                  noZoneInfo.isBlockingNow
+                    ? 'animate-pulse bg-red-600 text-white'
+                    : 'bg-emerald-500/20 border border-emerald-500/40 text-emerald-300'
+                }`}
+              >
+                {noZoneInfo.isBlockingNow ? '🚫 NOZONE ACTIVE' : '✅ NOZONE CLEARED'}
+              </span>
+              <span className="text-base sm:text-lg font-extrabold tracking-wide text-white">
+                {noZoneInfo.label}
+              </span>
+            </div>
+            <span className="text-xs font-semibold uppercase tracking-wider opacity-90">
+              {noZoneInfo.isBlockingNow
+                ? '🔒 Restriction Window In Effect — Hold The Line'
+                : '🔓 Outside Restricted Hours'}
+            </span>
+          </div>
+        )}
+
         <header className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
           <div>
             <h1 className="text-3xl font-bold tracking-tight text-emerald-400">
-              Rich&apos;s Life HQ
+              Rich's Life HQ
             </h1>
             <p className="mt-1 text-sm italic text-emerald-500/80">
-              &ldquo;Focus on progress, not perfection.&rdquo;
+              “Focus on progress, not perfection.”
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
