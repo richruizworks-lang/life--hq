@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 const GMAIL_USER = 'one80carm@gmail.com';
 
 const URGENT_PRIORITY = 'DEADLINE APPROACHING NEEDS IMMEDIATE ATTENTION';
+const JOB_PRIORITY = '$$$JOB$$$';
 
 // Weekly NOZONE Schedule (0 = Sunday ... 6 = Saturday)
 // startMin & endMin represent the blocked window in minutes from midnight (0 - 1440)
@@ -52,6 +53,36 @@ const RECURRENCE_OPTIONS = [
   { value: 'monthly', label: 'Monthly' },
   { value: 'custom', label: 'Custom (Every X Days)' },
 ];
+
+const ALERT_OPTIONS = [
+  { value: 'none', label: '🔕 No Alert' },
+  { value: '0', label: '🔔 At Scheduled Time' },
+  { value: '5', label: '🔔 5m Before' },
+  { value: '15', label: '🔔 15m Before' },
+  { value: '30', label: '🔔 30m Before' },
+  { value: '60', label: '🔔 1h Before' },
+];
+
+function playAlertChime() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, ctx.currentTime);
+    osc.frequency.setValueAtTime(1174.66, ctx.currentTime + 0.15);
+    gain.gain.setValueAtTime(0.2, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.6);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.6);
+  } catch {
+    // Ignore audio context restrictions if user hasn't interacted yet
+  }
+}
 
 function buildGmailComposeUrl(subject = '', body = '', to = '') {
   const base = `https://mail.google.com/mail/?view=cm&fs=1&authuser=${encodeURIComponent(GMAIL_USER)}`;
@@ -115,6 +146,11 @@ function LifeHQPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
+  // Browser Push Notification Permission & Active Banner State
+  const [notifPermission, setNotifPermission] = useState('default');
+  const [activeAlertToast, setActiveAlertToast] = useState(null);
+  const firedAlertsRef = useRef({});
+
   // Navigation & Filtering State
   const [viewMode, setViewMode] = useState('today'); // 'today' | 'calendar' | 'archive'
   const [calendarSubMode, setCalendarSubMode] = useState('month'); // 'month' | 'week'
@@ -151,6 +187,8 @@ function LifeHQPage() {
     priority: 'Medium',
     due_date: '',
     due_time: '',
+    all_day: true,
+    alert_mins: 'none',
     recurrence: 'none',
     custom_days: 3,
   });
@@ -165,6 +203,8 @@ function LifeHQPage() {
     priority: 'Medium',
     due_date: '',
     due_time: '',
+    all_day: true,
+    alert_mins: 'none',
     recurrence: 'none',
     custom_days: 3,
   });
@@ -179,8 +219,20 @@ function LifeHQPage() {
   const [expandedGroups, setExpandedGroups] = useState({});
   const [newItemText, setNewItemText] = useState('');
 
-  // Initialize Local Dates, Boundaries, and Live Clock on Mount
+  // Initialize Local Dates, Boundaries, Notification Permission, and Live Clock on Mount
   useEffect(() => {
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      setNotifPermission(Notification.permission);
+    }
+    try {
+      const savedFired = localStorage.getItem('lifehq_fired_alerts');
+      if (savedFired) {
+        firedAlertsRef.current = JSON.parse(savedFired);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+
     function updateClockAndDates() {
       const now = new Date();
       const tStr = toDateInputValue(now);
@@ -221,13 +273,33 @@ function LifeHQPage() {
     updateClockAndDates();
     const initialNow = new Date();
     const initDateStr = toDateInputValue(initialNow);
-    setForm((f) => ({ ...f, due_date: initDateStr, due_time: '' }));
+    setForm((f) => ({ ...f, due_date: initDateStr, due_time: '', all_day: true }));
     setSelectedCalendarDate(initDateStr);
     setCalendarMonthDate(new Date(initialNow.getFullYear(), initialNow.getMonth(), 1));
 
-    const timer = setInterval(updateClockAndDates, 30000);
+    const timer = setInterval(updateClockAndDates, 15000);
     return () => clearInterval(timer);
   }, []);
+
+  async function requestPushPermission() {
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+      alert('This browser does not support desktop push notifications.');
+      return false;
+    }
+    if (Notification.permission === 'granted') {
+      setNotifPermission('granted');
+      return true;
+    }
+    const perm = await Notification.requestPermission();
+    setNotifPermission(perm);
+    if (perm === 'granted') {
+      new Notification("Rich's Life HQ", {
+        body: 'Push notifications are now active for your scheduled entries!',
+      });
+      return true;
+    }
+    return false;
+  }
 
   // Compute Active NOZONE Banner State
   const noZoneInfo = useMemo(() => {
@@ -415,10 +487,12 @@ function LifeHQPage() {
             : dateOnly
           : '';
 
-        const displayPriority =
-          meta.urgent || i.priority === URGENT_PRIORITY
-            ? URGENT_PRIORITY
-            : i.priority || 'Medium';
+        let displayPriority = i.priority || 'Medium';
+        if (meta.customPriority) {
+          displayPriority = meta.customPriority;
+        } else if (meta.urgent || i.priority === URGENT_PRIORITY) {
+          displayPriority = URGENT_PRIORITY;
+        }
 
         return {
           ...i,
@@ -429,15 +503,82 @@ function LifeHQPage() {
           recurrenceType: meta.recType,
           recurrenceDays: meta.recDays,
           dueTime: timePart,
+          isAllDay: !timePart,
+          alertMins: meta.alertMins || 'none',
           fullDueDateTime,
           displayPriority,
           isUrgent: displayPriority === URGENT_PRIORITY,
+          isJob: displayPriority === JOB_PRIORITY,
           status: deriveStatus(i, timePart),
         };
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [items, todayStr, nowTimeStr]
   );
+
+  // Live Push Notification Engine: Checks upcoming items with alerts
+  useEffect(() => {
+    if (!todayStr || !nowTimeStr || normalizedItems.length === 0) return;
+
+    const [nowH, nowM] = nowTimeStr.split(':').map(Number);
+    const currentTotalMins = (nowH || 0) * 60 + (nowM || 0);
+
+    normalizedItems.forEach((item) => {
+      if (item.status === 'completed') return;
+      if (!item.dueTime || item.alertMins === 'none') return;
+
+      const dPart = item.due_date ? item.due_date.slice(0, 10) : todayStr;
+      if (dPart !== todayStr) return;
+
+      const [itemH, itemM] = item.dueTime.split(':').map(Number);
+      const itemTotalMins = (itemH || 0) * 60 + (itemM || 0);
+      const leadMins = Number(item.alertMins) || 0;
+      const triggerTotalMins = itemTotalMins - leadMins;
+
+      const alertKey = `${item.id}_${dPart}_${item.dueTime}_${item.alertMins}`;
+
+      // Trigger if current time has reached the alert window (within 15 mins of the scheduled time)
+      if (
+        currentTotalMins >= triggerTotalMins &&
+        currentTotalMins <= itemTotalMins + 5 &&
+        !firedAlertsRef.current[alertKey]
+      ) {
+        firedAlertsRef.current[alertKey] = true;
+        try {
+          localStorage.setItem('lifehq_fired_alerts', JSON.stringify(firedAlertsRef.current));
+        } catch {
+          // Ignore storage errors
+        }
+
+        const timeFormatted = formatDueBadge(item.fullDueDateTime, todayStr, tomorrowStr);
+        const alertTitle = `⏰ Upcoming ${item.entryTypeTag.toUpperCase()}: ${item.cleanTitle}`;
+        const alertBody = `${
+          leadMins === 0 ? 'Starting now' : `Coming up in ${leadMins} min`
+        } (${timeFormatted}) • ${item.actualCategory}`;
+
+        playAlertChime();
+        setActiveAlertToast({
+          title: alertTitle,
+          body: alertBody,
+        });
+
+        if (
+          typeof window !== 'undefined' &&
+          'Notification' in window &&
+          Notification.permission === 'granted'
+        ) {
+          try {
+            new Notification(alertTitle, {
+              body: alertBody,
+              tag: alertKey,
+            });
+          } catch {
+            // Fallback to in-app toast banner
+          }
+        }
+      }
+    });
+  }, [normalizedItems, todayStr, tomorrowStr, nowTimeStr]);
 
   const availableCategories = useMemo(() => {
     const set = new Set(CATEGORIES);
@@ -662,7 +803,7 @@ function LifeHQPage() {
   const progress = todayTotalCount ? Math.round((todayDoneCount / todayTotalCount) * 100) : 0;
 
   function getStrictDbPriority(p) {
-    if (p === URGENT_PRIORITY) return 'High';
+    if (p === URGENT_PRIORITY || p === JOB_PRIORITY) return 'High';
     const val = (p || 'Medium').toLowerCase();
     if (val === 'high') return 'High';
     if (val === 'low') return 'Low';
@@ -677,13 +818,22 @@ function LifeHQPage() {
       setSaving(true);
       setError('');
 
+      // If user chose an alert, ensure browser push notifications are requested
+      if (form.alert_mins !== 'none' && notifPermission === 'default') {
+        await requestPushPermission();
+      }
+
       const fullTitle = form.details.trim()
         ? `${form.title.trim()} — ${form.details.trim()}`
         : form.title.trim();
 
       const datePart = form.due_date || todayStr || toDateInputValue(new Date());
-      const timePart = (form.due_time || '').trim();
-      const isUrgent = form.priority === URGENT_PRIORITY;
+      const timePart = form.all_day ? '' : (form.due_time || '').trim();
+      const customPriority =
+        form.priority === URGENT_PRIORITY || form.priority === JOB_PRIORITY
+          ? form.priority
+          : '';
+      const alertMinsToSave = timePart ? form.alert_mins : 'none';
 
       const encodedCategory = encodeCategoryMeta(
         form.category || 'Personal',
@@ -691,7 +841,8 @@ function LifeHQPage() {
         form.recurrence,
         form.custom_days,
         timePart,
-        isUrgent
+        customPriority,
+        alertMinsToSave
       );
 
       const priorityToSave = getStrictDbPriority(form.priority);
@@ -716,6 +867,8 @@ function LifeHQPage() {
         title: '',
         details: '',
         due_time: '',
+        all_day: true,
+        alert_mins: 'none',
         recurrence: 'none',
       }));
 
@@ -733,9 +886,10 @@ function LifeHQPage() {
     const datePart = item.due_date ? item.due_date.slice(0, 10) : todayStr;
     const timePart = meta.dueTime || '';
     const currentPriority =
-      meta.urgent || item.priority === URGENT_PRIORITY
+      meta.customPriority ||
+      (meta.urgent || item.priority === URGENT_PRIORITY
         ? URGENT_PRIORITY
-        : getStrictDbPriority(item.priority);
+        : getStrictDbPriority(item.priority));
 
     setEditingId(item.id);
     setEditForm({
@@ -746,6 +900,8 @@ function LifeHQPage() {
       priority: currentPriority,
       due_date: datePart,
       due_time: timePart,
+      all_day: !timePart,
+      alert_mins: meta.alertMins || 'none',
       recurrence: meta.recType,
       custom_days: meta.recDays,
     });
@@ -756,13 +912,21 @@ function LifeHQPage() {
       setSaving(true);
       setError('');
 
+      if (editForm.alert_mins !== 'none' && notifPermission === 'default') {
+        await requestPushPermission();
+      }
+
       const fullTitle = editForm.details.trim()
         ? `${editForm.title.trim()} — ${editForm.details.trim()}`
         : editForm.title.trim();
 
       const datePart = editForm.due_date || todayStr || toDateInputValue(new Date());
-      const timePart = (editForm.due_time || '').trim();
-      const isUrgent = editForm.priority === URGENT_PRIORITY;
+      const timePart = editForm.all_day ? '' : (editForm.due_time || '').trim();
+      const customPriority =
+        editForm.priority === URGENT_PRIORITY || editForm.priority === JOB_PRIORITY
+          ? editForm.priority
+          : '';
+      const alertMinsToSave = timePart ? editForm.alert_mins : 'none';
 
       const encodedCategory = encodeCategoryMeta(
         editForm.category || 'Personal',
@@ -770,7 +934,8 @@ function LifeHQPage() {
         editForm.recurrence,
         editForm.custom_days,
         timePart,
-        isUrgent
+        customPriority,
+        alertMinsToSave
       );
 
       const priorityToSave = getStrictDbPriority(editForm.priority);
@@ -1011,7 +1176,7 @@ function LifeHQPage() {
       `${typeLabel}: ${item.cleanTitle}`,
       `Category: ${item.actualCategory || 'Personal'}`,
       `Priority: ${item.displayPriority || item.priority || 'Medium'}`,
-      `Scheduled: ${dueText}`,
+      `Scheduled: ${dueText}${item.isAllDay ? ' (All Day)' : ''}`,
     ];
     if (item.details) {
       bodyLines.push('', 'Details / Notes:', item.details);
@@ -1075,6 +1240,23 @@ function LifeHQPage() {
   return (
     <main className="min-h-screen bg-black text-zinc-100">
       <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+        {/* IN-APP PUSH ALERT TOAST BANNER */}
+        {activeAlertToast && (
+          <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border-2 border-amber-400 bg-amber-950/90 px-4 py-3 text-amber-100 shadow-[0_0_25px_rgba(251,191,36,0.4)]">
+            <div>
+              <p className="text-sm font-extrabold text-amber-300">{activeAlertToast.title}</p>
+              <p className="text-xs text-amber-100">{activeAlertToast.body}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveAlertToast(null)}
+              className="rounded-md bg-amber-400 px-3 py-1 text-xs font-bold text-black hover:bg-amber-300"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
         {/* TOP NOZONE BANNER (Hidden on Open Days: Sunday & Thursday) */}
         {noZoneInfo && (
           <div
@@ -1116,6 +1298,18 @@ function LifeHQPage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={requestPushPermission}
+              className={`rounded-md border px-3 py-1.5 text-xs sm:text-sm font-semibold transition ${
+                notifPermission === 'granted'
+                  ? 'border-amber-500/50 bg-amber-950/40 text-amber-300'
+                  : 'border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-amber-500 hover:text-amber-300'
+              }`}
+              title="Enable browser push notifications for upcoming scheduled tasks"
+            >
+              {notifPermission === 'granted' ? '🔔 Alerts Active' : '🔔 Enable Push Alerts'}
+            </button>
             <a
               href={buildGmailComposeUrl()}
               target="_blank"
@@ -1357,6 +1551,8 @@ function LifeHQPage() {
                                     ? 'bg-red-950/80 text-red-200 border border-red-700/60'
                                     : it.isUrgent
                                     ? 'bg-orange-950/90 text-orange-200 border border-orange-500/80'
+                                    : it.isJob
+                                    ? 'bg-emerald-900/90 text-emerald-100 border border-emerald-400/80 font-bold'
                                     : it.entryTypeTag === 'event'
                                     ? 'bg-amber-950/70 text-amber-300 border border-amber-700/40'
                                     : 'bg-emerald-950/70 text-emerald-300'
@@ -1415,6 +1611,8 @@ function LifeHQPage() {
                               ? 'border-red-600/80 bg-red-950/30'
                               : item.isUrgent
                               ? 'border-orange-500/80 bg-orange-950/25'
+                              : item.isJob
+                              ? 'border-emerald-400/80 bg-emerald-950/30'
                               : 'border-zinc-800 bg-zinc-900/60'
                           }`}
                         >
@@ -1445,16 +1643,21 @@ function LifeHQPage() {
                                     </span>
                                   )}
                                 </div>
-                                {item.isUrgent && (
+                                {(item.isUrgent || item.isJob) && (
                                   <div className="mt-1">
                                     <PriorityBadge priority={item.displayPriority} />
                                   </div>
                                 )}
-                                {item.dueTime && (
-                                  <p className="mt-0.5 text-xs text-emerald-400">
-                                    ⏰ {formatDueBadge(item.fullDueDateTime, todayStr, tomorrowStr)}
-                                  </p>
-                                )}
+                                <p className="mt-0.5 text-xs text-emerald-400">
+                                  {item.dueTime
+                                    ? `⏰ ${formatDueBadge(item.fullDueDateTime, todayStr, tomorrowStr)}`
+                                    : '📅 All Day'}
+                                  {item.dueTime && item.alertMins !== 'none' && (
+                                    <span className="ml-1.5 text-amber-300">
+                                      • 🔔 {formatAlertLabel(item.alertMins)}
+                                    </span>
+                                  )}
+                                </p>
                                 {item.details && (
                                   <p className="mt-1 text-xs text-zinc-400 whitespace-pre-wrap">
                                     {item.details}
@@ -1530,17 +1733,54 @@ function LifeHQPage() {
                     </select>
                   </div>
                   <div className="grid grid-cols-1 gap-2">
-                    <div className="flex items-center gap-1.5 rounded-md border border-emerald-800/70 bg-zinc-900 px-2.5 py-1.5">
+                    <div className="flex items-center justify-between gap-1.5 rounded-md border border-emerald-800/70 bg-zinc-900 px-2.5 py-1.5">
                       <span className="text-[10px] font-semibold text-emerald-400 shrink-0">
-                        ⏰ Scheduled Time:
+                        ⏰ Time:
                       </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setForm((f) => ({
+                            ...f,
+                            all_day: true,
+                            due_time: '',
+                            alert_mins: 'none',
+                          }))
+                        }
+                        className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase transition ${
+                          form.all_day
+                            ? 'bg-emerald-500 text-black'
+                            : 'bg-zinc-800 text-zinc-400 hover:text-white'
+                        }`}
+                      >
+                        ALL DAY
+                      </button>
                       <input
                         type="time"
                         className="w-full bg-transparent text-xs text-white outline-none"
                         value={form.due_time}
-                        onChange={(e) => setForm((f) => ({ ...f, due_time: e.target.value }))}
+                        onChange={(e) =>
+                          setForm((f) => ({
+                            ...f,
+                            due_time: e.target.value,
+                            all_day: !e.target.value,
+                          }))
+                        }
                       />
                     </div>
+                    {!form.all_day && form.due_time && (
+                      <select
+                        className="rounded-md border border-amber-700/70 bg-zinc-900 px-2.5 py-1.5 text-xs text-amber-300 outline-none"
+                        value={form.alert_mins}
+                        onChange={(e) => setForm((f) => ({ ...f, alert_mins: e.target.value }))}
+                      >
+                        {ALERT_OPTIONS.map((ao) => (
+                          <option key={ao.value} value={ao.value}>
+                            {ao.label}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                     <select
                       className="rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-white outline-none"
                       value={form.priority}
@@ -1549,6 +1789,7 @@ function LifeHQPage() {
                       <option value="Low">Low Priority</option>
                       <option value="Medium">Medium Priority</option>
                       <option value="High">High Priority</option>
+                      <option value={JOB_PRIORITY}>💵 {JOB_PRIORITY}</option>
                       <option value={URGENT_PRIORITY}>🔥 {URGENT_PRIORITY}</option>
                     </select>
                   </div>
@@ -1593,7 +1834,7 @@ function LifeHQPage() {
                 </div>
               </section>
 
-              {/* Add Task Bar with Explicit Scheduled Time & New Urgent Priority */}
+              {/* Add Task Bar with ALL DAY Option, $$$JOB$$$ Priority, and Push Alert Selector */}
               <section className="rounded-xl border border-emerald-950 bg-zinc-950/90 p-3.5">
                 <form
                   onSubmit={addItem}
@@ -1639,6 +1880,7 @@ function LifeHQPage() {
                     <option value="Low">Low Priority</option>
                     <option value="Medium">Medium Priority</option>
                     <option value="High">High Priority</option>
+                    <option value={JOB_PRIORITY}>💵 {JOB_PRIORITY}</option>
                     <option value={URGENT_PRIORITY}>🔥 {URGENT_PRIORITY}</option>
                   </select>
 
@@ -1650,50 +1892,83 @@ function LifeHQPage() {
                     onChange={(e) => setForm((f) => ({ ...f, details: e.target.value }))}
                   />
 
-                  {/* Scheduled Time Box (Primary) */}
+                  {/* Scheduled Time Box with 1-Click ALL DAY Toggle */}
                   <div className="flex items-center justify-between gap-1.5 rounded-md border border-emerald-800/80 bg-zinc-900/90 px-2.5 py-1.5 sm:col-span-4">
                     <span className="text-xs font-semibold text-emerald-400 shrink-0">
-                      ⏰ Scheduled Time:
+                      ⏰ Time:
                     </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm((f) => ({
+                          ...f,
+                          all_day: true,
+                          due_time: '',
+                          alert_mins: 'none',
+                        }))
+                      }
+                      className={`rounded px-2 py-0.5 text-[11px] font-extrabold uppercase transition shrink-0 ${
+                        form.all_day
+                          ? 'bg-emerald-500 text-black shadow'
+                          : 'border border-zinc-700 bg-zinc-800 text-zinc-400 hover:text-white'
+                      }`}
+                      title="Schedule as an All-Day entry"
+                    >
+                      ALL DAY
+                    </button>
                     <input
                       type="time"
                       className="w-full bg-transparent text-sm text-white outline-none"
                       value={form.due_time}
-                      onChange={(e) => setForm((f) => ({ ...f, due_time: e.target.value }))}
-                      title="Set a scheduled time (triggers Overdue alert once time passes)"
+                      onChange={(e) =>
+                        setForm((f) => ({
+                          ...f,
+                          due_time: e.target.value,
+                          all_day: !e.target.value,
+                        }))
+                      }
+                      title="Pick a specific time (automatically switches off ALL DAY)"
                     />
-                    {form.due_time && (
-                      <button
-                        type="button"
-                        onClick={() => setForm((f) => ({ ...f, due_time: '' }))}
-                        className="rounded px-1 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-white"
-                        title="Clear scheduled time"
-                      >
-                        ✕
-                      </button>
-                    )}
                   </div>
 
+                  {/* Push Notification Alert Selector */}
+                  <select
+                    disabled={form.all_day || !form.due_time}
+                    className={`rounded-md border px-2.5 py-2 text-xs font-semibold outline-none sm:col-span-2 ${
+                      form.all_day || !form.due_time
+                        ? 'border-zinc-800 bg-zinc-900/40 text-zinc-600 cursor-not-allowed'
+                        : 'border-amber-700/80 bg-zinc-900/90 text-amber-300 focus:border-amber-500'
+                    }`}
+                    value={form.all_day ? 'none' : form.alert_mins}
+                    onChange={(e) => setForm((f) => ({ ...f, alert_mins: e.target.value }))}
+                    title="Pick a time above to enable push notification alerts"
+                  >
+                    {ALERT_OPTIONS.map((ao) => (
+                      <option key={ao.value} value={ao.value}>
+                        {ao.label}
+                      </option>
+                    ))}
+                  </select>
+
                   {/* Date Box (Defaults to Today) */}
-                  <div className="flex items-center justify-between gap-1.5 rounded-md border border-zinc-800 bg-zinc-900/90 px-2.5 py-1.5 sm:col-span-3">
-                    <span className="text-xs text-zinc-400 shrink-0">📅 Date:</span>
+                  <div className="flex items-center justify-between gap-1 rounded-md border border-zinc-800 bg-zinc-900/90 px-2 py-1.5 sm:col-span-2">
                     <input
                       type="date"
-                      className="w-full bg-transparent text-sm text-white outline-none"
+                      className="w-full bg-transparent text-xs text-white outline-none"
                       value={form.due_date}
                       onChange={(e) => setForm((f) => ({ ...f, due_date: e.target.value }))}
-                      title="Defaults to Today if left as-is"
+                      title="Scheduled Date (defaults to Today)"
                     />
                   </div>
 
                   <select
-                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-emerald-300 outline-none focus:border-emerald-500 sm:col-span-3"
+                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-2.5 py-2 text-xs text-emerald-300 outline-none focus:border-emerald-500 sm:col-span-2"
                     value={form.recurrence}
                     onChange={(e) => setForm((f) => ({ ...f, recurrence: e.target.value }))}
                   >
                     {RECURRENCE_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
-                        Repeat: {opt.label}
+                        {opt.label}
                       </option>
                     ))}
                   </select>
@@ -1800,6 +2075,8 @@ function LifeHQPage() {
                               ? 'border-l-4 border-l-red-500 bg-red-950/35 shadow-[inset_0_0_25px_rgba(239,68,68,0.15)]'
                               : item.isUrgent
                               ? 'border-l-4 border-l-orange-500 bg-orange-950/20'
+                              : item.isJob
+                              ? 'border-l-4 border-l-emerald-400 bg-emerald-950/20'
                               : ''
                           }`}
                         >
@@ -1852,6 +2129,7 @@ function LifeHQPage() {
                                 <option value="Low">Low</option>
                                 <option value="Medium">Medium</option>
                                 <option value="High">High</option>
+                                <option value={JOB_PRIORITY}>💵 {JOB_PRIORITY}</option>
                                 <option value={URGENT_PRIORITY}>🔥 {URGENT_PRIORITY}</option>
                               </select>
 
@@ -1866,36 +2144,57 @@ function LifeHQPage() {
                               />
 
                               <div className="flex items-center gap-1.5 rounded border border-emerald-700/70 bg-zinc-900 px-2.5 py-1.5 sm:col-span-2">
-                                <span className="text-xs font-semibold text-emerald-400 shrink-0">
-                                  ⏰ Time:
-                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setEditForm((f) => ({
+                                      ...f,
+                                      all_day: true,
+                                      due_time: '',
+                                      alert_mins: 'none',
+                                    }))
+                                  }
+                                  className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase transition shrink-0 ${
+                                    editForm.all_day
+                                      ? 'bg-emerald-500 text-black'
+                                      : 'bg-zinc-800 text-zinc-400 hover:text-white'
+                                  }`}
+                                >
+                                  ALL DAY
+                                </button>
                                 <input
                                   type="time"
                                   className="w-full bg-transparent text-sm text-white outline-none"
                                   value={editForm.due_time || ''}
                                   onChange={(e) =>
-                                    setEditForm((f) => ({ ...f, due_time: e.target.value }))
+                                    setEditForm((f) => ({
+                                      ...f,
+                                      due_time: e.target.value,
+                                      all_day: !e.target.value,
+                                    }))
                                   }
                                 />
-                                {editForm.due_time && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setEditForm((f) => ({ ...f, due_time: '' }))
-                                    }
-                                    className="rounded bg-zinc-800 px-1.5 py-0.5 text-xs text-zinc-300 hover:bg-zinc-700"
-                                    title="Remove time"
-                                  >
-                                    ✕
-                                  </button>
-                                )}
                               </div>
 
-                              <div className="flex items-center gap-1.5 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 sm:col-span-2">
-                                <span className="text-xs text-zinc-400 shrink-0">📅 Date:</span>
+                              <select
+                                disabled={editForm.all_day || !editForm.due_time}
+                                className="rounded border border-amber-700/70 bg-zinc-900 px-2.5 py-1.5 text-xs text-amber-300 sm:col-span-1 disabled:opacity-40"
+                                value={editForm.all_day ? 'none' : editForm.alert_mins}
+                                onChange={(e) =>
+                                  setEditForm((f) => ({ ...f, alert_mins: e.target.value }))
+                                }
+                              >
+                                {ALERT_OPTIONS.map((ao) => (
+                                  <option key={ao.value} value={ao.value}>
+                                    {ao.label}
+                                  </option>
+                                ))}
+                              </select>
+
+                              <div className="flex items-center gap-1.5 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 sm:col-span-1">
                                 <input
                                   type="date"
-                                  className="w-full bg-transparent text-sm text-white outline-none"
+                                  className="w-full bg-transparent text-xs text-white outline-none"
                                   value={editForm.due_date || ''}
                                   onChange={(e) =>
                                     setEditForm((f) => ({ ...f, due_date: e.target.value }))
@@ -2001,9 +2300,23 @@ function LifeHQPage() {
                                           : 'border-zinc-800 bg-zinc-900 text-zinc-300'
                                       }`}
                                     >
-                                      {item.dueTime ? '⏰ Scheduled: ' : '📅 '}
-                                      {formatDueBadge(item.fullDueDateTime, todayStr, tomorrowStr)}
+                                      {item.dueTime
+                                        ? `⏰ Scheduled: ${formatDueBadge(
+                                            item.fullDueDateTime,
+                                            todayStr,
+                                            tomorrowStr
+                                          )}`
+                                        : `📅 ${formatDueBadge(
+                                            item.fullDueDateTime,
+                                            todayStr,
+                                            tomorrowStr
+                                          )} • All Day`}
                                     </span>
+                                    {item.dueTime && item.alertMins !== 'none' && (
+                                      <span className="rounded border border-amber-700/80 bg-amber-950/60 px-2 py-0.5 text-xs font-semibold text-amber-300">
+                                        🔔 {formatAlertLabel(item.alertMins)}
+                                      </span>
+                                    )}
                                     {item.recurrenceType !== 'none' && (
                                       <span className="rounded border border-purple-800/80 bg-purple-950/60 px-2 py-0.5 text-xs text-purple-300">
                                         ↻ {formatRecurrenceLabel(item.recurrenceType, item.recurrenceDays)}
@@ -2483,6 +2796,13 @@ function PriorityBadge({ priority = 'Medium' }) {
       </span>
     );
   }
+  if (priority === JOB_PRIORITY) {
+    return (
+      <span className="rounded border border-emerald-400 bg-emerald-500/20 px-2 py-0.5 text-[11px] font-black uppercase tracking-wider text-emerald-300 shadow-[0_0_10px_rgba(16,185,129,0.35)]">
+        💵 {JOB_PRIORITY}
+      </span>
+    );
+  }
   const p = (priority || 'Medium').toLowerCase();
   const styles = {
     high: 'border-red-900/80 bg-red-950/60 text-red-300',
@@ -2559,7 +2879,8 @@ function encodeCategoryMeta(
   recurrenceType,
   customDays,
   dueTime,
-  urgent = false
+  customPriority = '',
+  alertMins = 'none'
 ) {
   const cat = categoryName || 'Personal';
   const et = entryType || 'task';
@@ -2574,7 +2895,9 @@ function encodeCategoryMeta(
     rec,
     days,
     t,
-    urgent: Boolean(urgent),
+    urgent: customPriority === URGENT_PRIORITY,
+    customPriority: customPriority || '',
+    alertMins: alertMins || 'none',
   });
 }
 
@@ -2587,6 +2910,8 @@ function parseCategoryMeta(rawCategory) {
       recDays: 3,
       dueTime: '',
       urgent: false,
+      customPriority: '',
+      alertMins: 'none',
     };
   }
 
@@ -2601,6 +2926,8 @@ function parseCategoryMeta(rawCategory) {
           recDays: obj.days || 3,
           dueTime: obj.t || '',
           urgent: Boolean(obj.urgent),
+          customPriority: obj.customPriority || (obj.urgent ? URGENT_PRIORITY : ''),
+          alertMins: obj.alertMins !== undefined ? String(obj.alertMins) : 'none',
         };
       }
     } catch {
@@ -2615,7 +2942,18 @@ function parseCategoryMeta(rawCategory) {
     recDays: 3,
     dueTime: '',
     urgent: false,
+    customPriority: '',
+    alertMins: 'none',
   };
+}
+
+function formatAlertLabel(alertMins) {
+  if (alertMins === '0') return 'Alert at time';
+  if (alertMins === '5') return 'Alert 5m prior';
+  if (alertMins === '15') return 'Alert 15m prior';
+  if (alertMins === '30') return 'Alert 30m prior';
+  if (alertMins === '60') return 'Alert 1h prior';
+  return '';
 }
 
 function formatRecurrenceLabel(type, days) {
