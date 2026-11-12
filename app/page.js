@@ -6,6 +6,49 @@ const GMAIL_USER = 'one80carm@gmail.com';
 
 const URGENT_PRIORITY = 'DEADLINE APPROACHING NEEDS IMMEDIATE ATTENTION';
 const JOB_PRIORITY = '$$$JOB$$$';
+const JUST_DO_IT_PRIORITY = 'JUST DO IT';
+const EASY_WIN_PRIORITY = 'EASY WIN';
+
+const PRIORITY_OPTIONS = [
+  { value: EASY_WIN_PRIORITY, label: `⚡ ${EASY_WIN_PRIORITY}` },
+  { value: JUST_DO_IT_PRIORITY, label: `🚀 ${JUST_DO_IT_PRIORITY}` },
+  { value: JOB_PRIORITY, label: `💵 ${JOB_PRIORITY}` },
+  { value: URGENT_PRIORITY, label: `🔥 ${URGENT_PRIORITY}` },
+];
+
+const DAILY_QUOTES = [
+  'Focus on progress, not perfection.',
+  'Discipline is choosing between what you want now and what you want most.',
+  'Small daily improvements over time lead to stunning results.',
+  'Action is the foundational key to all success.',
+  'Do something today that your future self will thank you for.',
+  'Momentum is built one completed task at a time.',
+  'Don’t wait for inspiration. Create it through action.',
+  'Consistency beats intensity every single time.',
+  'Your future is created by what you do today, not tomorrow.',
+  'Win the morning, win the day.',
+  'Done is better than perfect.',
+  'Focus on being productive instead of busy.',
+  'The secret of getting ahead is getting started.',
+  'Energy flows where intention goes.',
+  'Make each day your masterpiece.',
+  'Success is the sum of small efforts repeated day in and day out.',
+  'You don’t have to be great to start, but you have to start to be great.',
+  'Stay focused, ignore the noise, and execute.',
+  'Every strike brings me closer to the next home run.',
+  'Hard work beats talent when talent doesn’t work hard.',
+  'Own your schedule or your schedule will own you.',
+  'Dream big. Start small. Act now.',
+  'Great things never came from comfort zones.',
+  'Push yourself, because no one else is going to do it for you.',
+  'Turn your intentions into actions today.',
+  'What you do every day matters more than what you do once in a while.',
+  'One step at a time is all it takes to get there.',
+  'Be stronger than your strongest excuse.',
+  'Execution is everything.',
+  'Keep showing up.',
+  ' stack the wins, no matter how small.',
+];
 
 // Weekly NOZONE Schedule (0 = Sunday ... 6 = Saturday)
 // startMin & endMin represent the blocked window in minutes from midnight (0 - 1440)
@@ -94,6 +137,10 @@ function getDaysDiff(fromDateStr, toDateStr) {
   return Math.round((utc2 - utc1) / (1000 * 60 * 60 * 24));
 }
 
+function buildGmailInboxUrl() {
+  return `https://mail.google.com/mail/u/?authuser=${encodeURIComponent(GMAIL_USER)}#inbox`;
+}
+
 function buildGmailComposeUrl(subject = '', body = '', to = '') {
   const base = `https://mail.google.com/mail/?view=cm&fs=1&authuser=${encodeURIComponent(GMAIL_USER)}`;
   const params = [];
@@ -115,7 +162,7 @@ function buildGoogleCalendarEventUrl(item, todayStr) {
   const text = `[${typeLabel}] ${item.cleanTitle}`;
   const detailsLines = [
     `Category: ${item.actualCategory || 'Personal'}`,
-    `Priority: ${item.displayPriority || item.priority || 'Medium'}`,
+    `Priority: ${item.displayPriority || item.priority || JUST_DO_IT_PRIORITY}`,
   ];
   if (item.details) {
     detailsLines.push('', item.details);
@@ -193,13 +240,13 @@ function LifeHQPage() {
     nextWeekEnd: '',
   });
 
-  // Add Task Form State
+  // Add Task Form State (Defaults to JUST DO IT)
   const [form, setForm] = useState({
     title: '',
     details: '',
     category: 'Personal',
     entry_type: 'task',
-    priority: 'Medium',
+    priority: JUST_DO_IT_PRIORITY,
     due_date: '',
     due_time: '',
     all_day: true,
@@ -215,7 +262,7 @@ function LifeHQPage() {
     details: '',
     category: 'Personal',
     entry_type: 'task',
-    priority: 'Medium',
+    priority: JUST_DO_IT_PRIORITY,
     due_date: '',
     due_time: '',
     all_day: true,
@@ -296,6 +343,15 @@ function LifeHQPage() {
     const timer = setInterval(updateClockAndDates, 15000);
     return () => clearInterval(timer);
   }, []);
+
+  // Compute Daily Rotating Quote based on todayStr
+  const dailyQuote = useMemo(() => {
+    if (!todayStr) return DAILY_QUOTES[0];
+    const [yyyy, mm, dd] = todayStr.split('-').map(Number);
+    if (!yyyy || !mm || !dd) return DAILY_QUOTES[0];
+    const daySeed = yyyy * 372 + mm * 31 + dd;
+    return DAILY_QUOTES[daySeed % DAILY_QUOTES.length];
+  }, [todayStr]);
 
   async function requestPushPermission() {
     if (typeof window === 'undefined' || !('Notification' in window)) {
@@ -535,11 +591,13 @@ function LifeHQPage() {
             : dateOnly
           : '';
 
-        let displayPriority = i.priority || 'Medium';
+        let displayPriority = JUST_DO_IT_PRIORITY;
         if (meta.customPriority) {
           displayPriority = meta.customPriority;
         } else if (meta.urgent || i.priority === URGENT_PRIORITY) {
           displayPriority = URGENT_PRIORITY;
+        } else if ((i.priority || '').toLowerCase() === 'low') {
+          displayPriority = EASY_WIN_PRIORITY;
         }
 
         return {
@@ -867,9 +925,7 @@ function LifeHQPage() {
 
   function getStrictDbPriority(p) {
     if (p === URGENT_PRIORITY || p === JOB_PRIORITY) return 'High';
-    const val = (p || 'Medium').toLowerCase();
-    if (val === 'high') return 'High';
-    if (val === 'low') return 'Low';
+    if (p === EASY_WIN_PRIORITY) return 'Low';
     return 'Medium';
   }
 
@@ -947,10 +1003,7 @@ function LifeHQPage() {
 
       const datePart = form.due_date || todayStr || toDateInputValue(new Date());
       const timePart = form.all_day ? '' : (form.due_time || '').trim();
-      const customPriority =
-        form.priority === URGENT_PRIORITY || form.priority === JOB_PRIORITY
-          ? form.priority
-          : '';
+      const customPriority = form.priority || JUST_DO_IT_PRIORITY;
       const alertMinsToSave = timePart ? form.alert_mins : 'none';
 
       const encodedCategory = encodeCategoryMeta(
@@ -963,7 +1016,7 @@ function LifeHQPage() {
         alertMinsToSave
       );
 
-      const priorityToSave = getStrictDbPriority(form.priority);
+      const priorityToSave = getStrictDbPriority(customPriority);
 
       await supabaseRequest('/rest/v1/tasks', {
         method: 'POST',
@@ -1007,7 +1060,9 @@ function LifeHQPage() {
       meta.customPriority ||
       (meta.urgent || item.priority === URGENT_PRIORITY
         ? URGENT_PRIORITY
-        : getStrictDbPriority(item.priority));
+        : (item.priority || '').toLowerCase() === 'low'
+        ? EASY_WIN_PRIORITY
+        : JUST_DO_IT_PRIORITY);
 
     setEditingId(item.id);
     setEditForm({
@@ -1040,10 +1095,7 @@ function LifeHQPage() {
 
       const datePart = editForm.due_date || todayStr || toDateInputValue(new Date());
       const timePart = editForm.all_day ? '' : (editForm.due_time || '').trim();
-      const customPriority =
-        editForm.priority === URGENT_PRIORITY || editForm.priority === JOB_PRIORITY
-          ? editForm.priority
-          : '';
+      const customPriority = editForm.priority || JUST_DO_IT_PRIORITY;
       const alertMinsToSave = timePart ? editForm.alert_mins : 'none';
 
       const encodedCategory = encodeCategoryMeta(
@@ -1056,7 +1108,7 @@ function LifeHQPage() {
         alertMinsToSave
       );
 
-      const priorityToSave = getStrictDbPriority(editForm.priority);
+      const priorityToSave = getStrictDbPriority(customPriority);
 
       await supabaseRequest(`/rest/v1/tasks?id=eq.${id}`, {
         method: 'PATCH',
@@ -1108,7 +1160,7 @@ function LifeHQPage() {
               {
                 title: fullNextTitle,
                 category: item.category,
-                priority: getStrictDbPriority(item.priority),
+                priority: getStrictDbPriority(item.displayPriority || item.priority),
                 due_date: nextDateOnly,
                 entry_type: 'task',
                 completed_at: null,
@@ -1293,7 +1345,7 @@ function LifeHQPage() {
     const bodyLines = [
       `${typeLabel}: ${item.cleanTitle}`,
       `Category: ${item.actualCategory || 'Personal'}`,
-      `Priority: ${item.displayPriority || item.priority || 'Medium'}`,
+      `Priority: ${item.displayPriority || item.priority || JUST_DO_IT_PRIORITY}`,
       `Scheduled: ${dueText}${item.isAllDay ? ' (All Day)' : ''}`,
     ];
     if (item.details) {
@@ -1460,7 +1512,7 @@ function LifeHQPage() {
               Rich's Life HQ
             </h1>
             <p className="mt-1 text-sm italic text-emerald-500/80">
-              “Focus on progress, not perfection.”
+              “{dailyQuote}”
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -1490,6 +1542,15 @@ function LifeHQPage() {
               {notifPermission === 'granted' ? '🔔 Alerts Active' : '🔔 Enable Push Alerts'}
             </button>
             <a
+              href={buildGmailInboxUrl()}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-md border border-emerald-500/60 bg-emerald-950/50 px-3 py-1.5 text-xs sm:text-sm font-semibold text-emerald-300 transition hover:bg-emerald-500 hover:text-black"
+              title={`Open Gmail Inbox (${GMAIL_USER})`}
+            >
+              📥 Gmail Inbox
+            </a>
+            <a
               href={buildGmailComposeUrl()}
               target="_blank"
               rel="noopener noreferrer"
@@ -1506,6 +1567,15 @@ function LifeHQPage() {
               title={`Open Google Calendar (${GMAIL_USER})`}
             >
               📆 Open GCal
+            </a>
+            <a
+              href="https://gemini.google.com/app"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-md border border-purple-500/60 bg-purple-950/50 px-3 py-1.5 text-xs sm:text-sm font-semibold text-purple-300 transition hover:bg-purple-500 hover:text-black"
+              title="Open Google Gemini"
+            >
+              ✨ Gemini
             </a>
             <button
               type="button"
@@ -1948,11 +2018,9 @@ function LifeHQPage() {
                                     </span>
                                   )}
                                 </div>
-                                {(item.isUrgent || item.isJob) && (
-                                  <div className="mt-1">
-                                    <PriorityBadge priority={item.displayPriority} />
-                                  </div>
-                                )}
+                                <div className="mt-1">
+                                  <PriorityBadge priority={item.displayPriority} />
+                                </div>
                                 <p className="mt-0.5 text-xs text-emerald-400">
                                   {item.dueTime
                                     ? `⏰ ${formatDueBadge(item.fullDueDateTime, todayStr, tomorrowStr)}`
@@ -2091,11 +2159,11 @@ function LifeHQPage() {
                       value={form.priority}
                       onChange={(e) => setForm((f) => ({ ...f, priority: e.target.value }))}
                     >
-                      <option value="Low">Low Priority</option>
-                      <option value="Medium">Medium Priority</option>
-                      <option value="High">High Priority</option>
-                      <option value={JOB_PRIORITY}>💵 {JOB_PRIORITY}</option>
-                      <option value={URGENT_PRIORITY}>🔥 {URGENT_PRIORITY}</option>
+                      {PRIORITY_OPTIONS.map((po) => (
+                        <option key={po.value} value={po.value}>
+                          {po.label}
+                        </option>
+                      ))}
                     </select>
                   </div>
                   <textarea
@@ -2139,7 +2207,7 @@ function LifeHQPage() {
                 </div>
               </section>
 
-              {/* Add Task Bar with ALL DAY Option, $$$JOB$$$ Priority, and Push Alert Selector */}
+              {/* Add Task Bar with ALL DAY Option, Custom Priorities, and Push Alert Selector */}
               <section className="rounded-xl border border-emerald-950 bg-zinc-950/90 p-3.5">
                 <form
                   onSubmit={addItem}
@@ -2182,11 +2250,11 @@ function LifeHQPage() {
                     value={form.priority}
                     onChange={(e) => setForm((f) => ({ ...f, priority: e.target.value }))}
                   >
-                    <option value="Low">Low Priority</option>
-                    <option value="Medium">Medium Priority</option>
-                    <option value="High">High Priority</option>
-                    <option value={JOB_PRIORITY}>💵 {JOB_PRIORITY}</option>
-                    <option value={URGENT_PRIORITY}>🔥 {URGENT_PRIORITY}</option>
+                    {PRIORITY_OPTIONS.map((po) => (
+                      <option key={po.value} value={po.value}>
+                        {po.label}
+                      </option>
+                    ))}
                   </select>
 
                   <textarea
@@ -2431,11 +2499,11 @@ function LifeHQPage() {
                                   setEditForm((f) => ({ ...f, priority: e.target.value }))
                                 }
                               >
-                                <option value="Low">Low</option>
-                                <option value="Medium">Medium</option>
-                                <option value="High">High</option>
-                                <option value={JOB_PRIORITY}>💵 {JOB_PRIORITY}</option>
-                                <option value={URGENT_PRIORITY}>🔥 {URGENT_PRIORITY}</option>
+                                {PRIORITY_OPTIONS.map((po) => (
+                                  <option key={po.value} value={po.value}>
+                                    {po.label}
+                                  </option>
+                                ))}
                               </select>
 
                               <textarea
@@ -3093,7 +3161,7 @@ function TabButton({ active = false, onClick = () => {}, label = '' }) {
   );
 }
 
-function PriorityBadge({ priority = 'Medium' }) {
+function PriorityBadge({ priority = JUST_DO_IT_PRIORITY }) {
   if (priority === URGENT_PRIORITY) {
     return (
       <span className="animate-pulse rounded border border-orange-500 bg-orange-600/90 px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-wide text-white shadow-[0_0_10px_rgba(249,115,22,0.5)]">
@@ -3108,19 +3176,16 @@ function PriorityBadge({ priority = 'Medium' }) {
       </span>
     );
   }
-  const p = (priority || 'Medium').toLowerCase();
-  const styles = {
-    high: 'border-red-900/80 bg-red-950/60 text-red-300',
-    medium: 'border-yellow-600/80 bg-yellow-950/60 text-yellow-300',
-    low: 'border-sky-700/80 bg-sky-950/60 text-sky-300',
-  };
+  if (priority === EASY_WIN_PRIORITY) {
+    return (
+      <span className="rounded border border-sky-500/80 bg-sky-950/60 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-sky-300">
+        ⚡ {EASY_WIN_PRIORITY}
+      </span>
+    );
+  }
   return (
-    <span
-      className={`rounded border px-2 py-0.5 text-xs ${
-        styles[p] || styles.medium
-      }`}
-    >
-      {capitalize(p)}
+    <span className="rounded border border-yellow-500/80 bg-yellow-950/60 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-yellow-300">
+      🚀 {JUST_DO_IT_PRIORITY}
     </span>
   );
 }
@@ -3201,7 +3266,7 @@ function encodeCategoryMeta(
     days,
     t,
     urgent: customPriority === URGENT_PRIORITY,
-    customPriority: customPriority || '',
+    customPriority: customPriority || JUST_DO_IT_PRIORITY,
     alertMins: alertMins || 'none',
   });
 }
@@ -3337,11 +3402,6 @@ function addDays(date, days) {
   const d = new Date(date);
   d.setDate(d.getDate() + days);
   return d;
-}
-
-function capitalize(s) {
-  if (!s) return '';
-  return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
 function formatDateTime(iso) {
