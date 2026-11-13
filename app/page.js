@@ -1,4 +1,3 @@
-
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -230,10 +229,17 @@ function LifeHQPage() {
   const [activeTab, setActiveTab] = useState('today'); // 'today' | 'tomorrow' | 'rotw' | 'weekend' | 'nextweek' | 'later'
   const [categoryFilter, setCategoryFilter] = useState('All Categories');
 
-  // Section Hide/Show Toggles (Entry Form defaults to hidden on app open so it saves space)
+  // Section Hide/Show Toggles
   const [hideEntryForm, setHideEntryForm] = useState(true);
   const [hideCompletedSection, setHideCompletedSection] = useState(false);
+  const [hideLimboSection, setHideLimboSection] = useState(false);
   const [hideFoldersSection, setHideFoldersSection] = useState(false);
+
+  // Limbo Reschedule Mini-Picker State
+  const [reschedulingId, setReschedulingId] = useState(null);
+  const [rescheduleDate, setRescheduleDate] = useState('');
+  const [rescheduleTime, setRescheduleTime] = useState('');
+  const [rescheduleAllDay, setRescheduleAllDay] = useState(true);
 
   // Interactive Built-In Calendar State (SSR-safe initial null)
   const [calendarMonthDate, setCalendarMonthDate] = useState(null);
@@ -349,6 +355,7 @@ function LifeHQPage() {
     const initDateStr = toDateInputValue(initialNow);
     setForm((f) => ({ ...f, due_date: initDateStr, due_time: '', all_day: true }));
     setBannerDate(initDateStr);
+    setRescheduleDate(initDateStr);
     setSelectedCalendarDate(initDateStr);
     setCalendarMonthDate(new Date(initialNow.getFullYear(), initialNow.getMonth(), 1));
 
@@ -581,9 +588,10 @@ function LifeHQPage() {
     return groups;
   }, [customLists, listGroupFilter]);
 
-  // Check both date AND scheduled time to determine if task is overdue
-  function deriveStatus(item, extractedTime) {
+  // Check both date AND scheduled time to determine if task is overdue (Limbo items are never overdue)
+  function deriveStatus(item, extractedTime, inLimbo = false) {
     if (item.completed_at || item.status === 'completed') return 'completed';
+    if (inLimbo) return 'limbo';
     if (!todayStr || !item.due_date) return 'open';
 
     const dPart = item.due_date.slice(0, 10);
@@ -618,6 +626,8 @@ function LifeHQPage() {
           displayPriority = EASY_WIN_PRIORITY;
         }
 
+        const isLimbo = Boolean(meta.inLimbo);
+
         return {
           ...i,
           cleanTitle: parsedTitle.title,
@@ -629,18 +639,19 @@ function LifeHQPage() {
           dueTime: timePart,
           isAllDay: !timePart,
           alertMins: meta.alertMins || 'none',
+          inLimbo: isLimbo,
           fullDueDateTime,
           displayPriority,
           isUrgent: displayPriority === URGENT_PRIORITY,
           isJob: displayPriority === JOB_PRIORITY,
-          status: deriveStatus(i, timePart),
+          status: deriveStatus(i, timePart, isLimbo),
         };
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [items, todayStr, nowTimeStr]
   );
 
-  // Live Push Notification Engine: Checks upcoming items with alerts
+  // Live Push Notification Engine: Checks upcoming items with alerts (skips Limbo items)
   useEffect(() => {
     if (!todayStr || !nowTimeStr || normalizedItems.length === 0) return;
 
@@ -648,7 +659,7 @@ function LifeHQPage() {
     const currentTotalMins = (nowH || 0) * 60 + (nowM || 0);
 
     normalizedItems.forEach((item) => {
-      if (item.status === 'completed') return;
+      if (item.status === 'completed' || item.inLimbo) return;
       if (!item.dueTime || item.alertMins === 'none') return;
 
       const dPart = item.due_date ? item.due_date.slice(0, 10) : todayStr;
@@ -717,16 +728,27 @@ function LifeHQPage() {
     return item.actualCategory === categoryFilter;
   };
 
-  // --- FILTERING LOGIC FOR TABS ---
+  // --- LIMBO ITEMS (Ready to Reschedule Holding Room — Hidden from Calendar & Active Tabs) ---
+  const limboItems = useMemo(
+    () =>
+      normalizedItems.filter(
+        (i) => i.status !== 'completed' && i.inLimbo && matchesCategory(i)
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [normalizedItems, categoryFilter]
+  );
+
+  // --- FILTERING LOGIC FOR TABS (Excludes Completed and Limbo Items) ---
   const dueTodayItems = useMemo(
     () =>
       normalizedItems
         .filter((i) => {
-          if (i.status === 'completed' || !matchesCategory(i)) return false;
+          if (i.status === 'completed' || i.inLimbo || !matchesCategory(i)) return false;
           const dPart = i.due_date ? i.due_date.slice(0, 10) : '';
           return !dPart || dPart === todayStr || i.status === 'overdue';
         })
         .sort(compareTasksByDateAndTime),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [normalizedItems, todayStr, categoryFilter]
   );
 
@@ -734,11 +756,12 @@ function LifeHQPage() {
     () =>
       normalizedItems
         .filter((i) => {
-          if (i.status === 'completed' || !matchesCategory(i)) return false;
+          if (i.status === 'completed' || i.inLimbo || !matchesCategory(i)) return false;
           const dPart = i.due_date ? i.due_date.slice(0, 10) : '';
           return dPart === tomorrowStr;
         })
         .sort(compareTasksByDateAndTime),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [normalizedItems, tomorrowStr, categoryFilter]
   );
 
@@ -746,7 +769,7 @@ function LifeHQPage() {
     () =>
       normalizedItems
         .filter((i) => {
-          if (i.status === 'completed' || !matchesCategory(i)) return false;
+          if (i.status === 'completed' || i.inLimbo || !matchesCategory(i)) return false;
           const dPart = i.due_date ? i.due_date.slice(0, 10) : '';
           return (
             dPart > tomorrowStr &&
@@ -755,6 +778,7 @@ function LifeHQPage() {
           );
         })
         .sort(compareTasksByDateAndTime),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [normalizedItems, tomorrowStr, dateBoundaries, categoryFilter]
   );
 
@@ -762,7 +786,7 @@ function LifeHQPage() {
     () =>
       normalizedItems
         .filter((i) => {
-          if (i.status === 'completed' || !matchesCategory(i)) return false;
+          if (i.status === 'completed' || i.inLimbo || !matchesCategory(i)) return false;
           const dPart = i.due_date ? i.due_date.slice(0, 10) : '';
           return (
             dPart >= dateBoundaries.weekendStart &&
@@ -770,6 +794,7 @@ function LifeHQPage() {
           );
         })
         .sort(compareTasksByDateAndTime),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [normalizedItems, dateBoundaries, categoryFilter]
   );
 
@@ -777,7 +802,7 @@ function LifeHQPage() {
     () =>
       normalizedItems
         .filter((i) => {
-          if (i.status === 'completed' || !matchesCategory(i)) return false;
+          if (i.status === 'completed' || i.inLimbo || !matchesCategory(i)) return false;
           const dPart = i.due_date ? i.due_date.slice(0, 10) : '';
           return (
             dPart >= dateBoundaries.nextWeekStart &&
@@ -785,6 +810,7 @@ function LifeHQPage() {
           );
         })
         .sort(compareTasksByDateAndTime),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [normalizedItems, dateBoundaries, categoryFilter]
   );
 
@@ -792,11 +818,12 @@ function LifeHQPage() {
     () =>
       normalizedItems
         .filter((i) => {
-          if (i.status === 'completed' || !matchesCategory(i)) return false;
+          if (i.status === 'completed' || i.inLimbo || !matchesCategory(i)) return false;
           const dPart = i.due_date ? i.due_date.slice(0, 10) : '';
           return dPart > dateBoundaries.nextWeekEnd;
         })
         .sort(compareTasksByDateAndTime),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [normalizedItems, dateBoundaries, categoryFilter]
   );
 
@@ -807,6 +834,7 @@ function LifeHQPage() {
         if (!i.completed_at) return true;
         return toDateInputValue(i.completed_at) === todayStr;
       }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [normalizedItems, todayStr, categoryFilter]
   );
 
@@ -820,13 +848,14 @@ function LifeHQPage() {
         return toDateInputValue(i.completed_at) >= cutoff;
       })
       .sort((a, b) => (a.completed_at < b.completed_at ? 1 : -1));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [normalizedItems, todayStr, categoryFilter]);
 
-  // --- BUILT-IN CALENDAR GRID DATA (SSR SAFE & EXCLUDES COMPLETED ITEMS) ---
+  // --- BUILT-IN CALENDAR GRID DATA (SSR SAFE & EXCLUDES COMPLETED + LIMBO ITEMS) ---
   const itemsByDateMap = useMemo(() => {
     const map = {};
     normalizedItems.forEach((item) => {
-      if (item.status === 'completed') return;
+      if (item.status === 'completed' || item.inLimbo) return;
       if (!matchesCategory(item)) return;
       const dKey = item.due_date ? item.due_date.slice(0, 10) : todayStr;
       if (!dKey) return;
@@ -837,6 +866,7 @@ function LifeHQPage() {
       map[k].sort(compareTasksByDateAndTime);
     });
     return map;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [normalizedItems, todayStr, categoryFilter]);
 
   const bannersByDateMap = useMemo(() => {
@@ -947,6 +977,84 @@ function LifeHQPage() {
     return 'Medium';
   }
 
+  // --- LIMBO / READY TO RESCHEDULE FUNCTIONS ---
+  async function moveItemToLimbo(item) {
+    try {
+      setSaving(true);
+      setError('');
+
+      const meta = parseCategoryMeta(item.category);
+      const encodedCategory = encodeCategoryMeta(
+        meta.category || 'Personal',
+        meta.entryType || 'task',
+        meta.recType || 'none',
+        meta.recDays || 3,
+        meta.dueTime || '',
+        item.displayPriority || JUST_DO_IT_PRIORITY,
+        meta.alertMins || 'none',
+        true // inLimbo = true
+      );
+
+      await supabaseRequest(`/rest/v1/tasks?id=eq.${item.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          category: encodedCategory,
+        }),
+      });
+
+      setHideLimboSection(false);
+      await loadItems();
+    } catch (e) {
+      setError(e.message || 'Failed to move item to Limbo');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function openReschedulePicker(item) {
+    setReschedulingId(item.id);
+    setRescheduleDate(todayStr || toDateInputValue(new Date()));
+    setRescheduleTime(item.dueTime || '');
+    setRescheduleAllDay(!item.dueTime);
+  }
+
+  async function confirmRescheduleFromLimbo(item) {
+    try {
+      setSaving(true);
+      setError('');
+
+      const meta = parseCategoryMeta(item.category);
+      const targetDate = rescheduleDate || todayStr || toDateInputValue(new Date());
+      const targetTime = rescheduleAllDay ? '' : (rescheduleTime || '').trim();
+
+      const encodedCategory = encodeCategoryMeta(
+        meta.category || 'Personal',
+        meta.entryType || 'task',
+        meta.recType || 'none',
+        meta.recDays || 3,
+        targetTime,
+        item.displayPriority || JUST_DO_IT_PRIORITY,
+        targetTime ? meta.alertMins || 'none' : 'none',
+        false // inLimbo = false (back on schedule!)
+      );
+
+      await supabaseRequest(`/rest/v1/tasks?id=eq.${item.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          category: encodedCategory,
+          due_date: targetDate,
+        }),
+      });
+
+      setReschedulingId(null);
+      await loadItems();
+    } catch (e) {
+      setError(e.message || 'Failed to reschedule item from Limbo');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   // --- CUSTOM EVENT BANNER FUNCTIONS ---
   async function handleCreateBanner(e) {
     if (e) e.preventDefault();
@@ -1031,7 +1139,8 @@ function LifeHQPage() {
         form.custom_days,
         timePart,
         customPriority,
-        alertMinsToSave
+        alertMinsToSave,
+        false
       );
 
       const priorityToSave = getStrictDbPriority(customPriority);
@@ -1123,7 +1232,8 @@ function LifeHQPage() {
         editForm.custom_days,
         timePart,
         customPriority,
-        alertMinsToSave
+        alertMinsToSave,
+        false
       );
 
       const priorityToSave = getStrictDbPriority(customPriority);
@@ -1871,7 +1981,7 @@ function LifeHQPage() {
                       </div>
                     </div>
                     <p className="mt-1 text-xs text-zinc-400">
-                      Showing open items only. Click any date to inspect or schedule tasks.
+                      Showing scheduled open items only (Limbo items are hidden). Click any date to inspect or schedule tasks.
                     </p>
                   </div>
 
@@ -2119,6 +2229,14 @@ function LifeHQPage() {
                                   </p>
                                 )}
                                 <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => moveItemToLimbo(item)}
+                                    className="rounded border border-purple-700/80 bg-purple-950/60 px-2 py-0.5 text-[10px] font-semibold text-purple-200 hover:bg-purple-800/60"
+                                    title="Move to Limbo (removes from Calendar until you reschedule)"
+                                  >
+                                    ⏸️ Limbo
+                                  </button>
                                   <a
                                     href={buildGoogleCalendarEventUrl(item, todayStr)}
                                     target="_blank"
@@ -2806,6 +2924,14 @@ function LifeHQPage() {
                               </div>
 
                               <div className="flex flex-wrap shrink-0 items-center gap-1.5 self-end sm:self-start">
+                                <button
+                                  type="button"
+                                  onClick={() => moveItemToLimbo(item)}
+                                  className="rounded border border-purple-700/80 bg-purple-950/50 px-2.5 py-1 text-xs font-semibold text-purple-200 hover:bg-purple-800/60 hover:text-white"
+                                  title="Move to Limbo / Ready to Reschedule (removes from Calendar & active tabs)"
+                                >
+                                  ⏸️ Limbo
+                                </button>
                                 <a
                                   href={buildGoogleCalendarEventUrl(item, todayStr)}
                                   target="_blank"
@@ -2910,8 +3036,157 @@ function LifeHQPage() {
               </section>
             </div>
 
-            {/* Right Side Column (Grouped Custom Lists with Hide/Show Button) */}
+            {/* Right Side Column: LIMBO HOLDING ROOM + CUSTOM LISTS */}
             <div className="space-y-6">
+              {/* ⏸️ LIMBO / READY TO RESCHEDULE HOLDING BAY */}
+              <section className="rounded-xl border border-purple-800/80 bg-zinc-950/90 backdrop-blur-sm p-5 shadow-[0_0_25px_rgba(168,85,247,0.08)]">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-base font-bold text-purple-300">
+                      ⏸️ Limbo (Ready to Reschedule)
+                    </h2>
+                    <span className="rounded-full border border-purple-700 bg-purple-950/80 px-2 py-0.5 text-[11px] font-bold text-purple-200">
+                      {limboItems.length}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setHideLimboSection((prev) => !prev)}
+                    className="rounded border border-purple-800/60 bg-purple-950/40 px-2.5 py-1 text-xs font-medium text-purple-200 transition hover:bg-purple-900/50"
+                  >
+                    {hideLimboSection ? 'Show' : 'Hide'}
+                  </button>
+                </div>
+
+                {!hideLimboSection && (
+                  <div className="mt-3">
+                    <p className="mb-3 text-xs text-zinc-400">
+                      Parked off your Calendar & active schedule until you're ready to drop them back in.
+                    </p>
+
+                    {limboItems.length === 0 ? (
+                      <div className="rounded-lg border border-dashed border-zinc-800 p-4 text-center text-xs text-zinc-500">
+                        No entries in Limbo right now. Click <span className="text-purple-300 font-semibold">⏸️ Limbo</span> on any open entry when plans change!
+                      </div>
+                    ) : (
+                      <div className="space-y-2.5 max-h-96 overflow-y-auto pr-1">
+                        {limboItems.map((item) => (
+                          <div
+                            key={item.id}
+                            className="rounded-lg border border-purple-800/60 bg-purple-950/20 p-3"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="rounded bg-amber-500/10 border border-amber-500/30 px-1.5 py-0.2 text-[9px] font-bold text-amber-300 uppercase">
+                                    {item.entryTypeTag}
+                                  </span>
+                                  <span className="text-sm font-semibold text-white">
+                                    {item.cleanTitle}
+                                  </span>
+                                </div>
+                                {item.details && (
+                                  <p className="mt-1 whitespace-pre-wrap text-xs text-zinc-400">
+                                    {item.details}
+                                  </p>
+                                )}
+                                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                                  <span className="rounded border border-emerald-800/70 bg-emerald-950/50 px-1.5 py-0.5 text-[10px] text-emerald-300">
+                                    {item.actualCategory || 'Personal'}
+                                  </span>
+                                  <PriorityBadge priority={item.displayPriority} />
+                                </div>
+                              </div>
+                            </div>
+
+                            {reschedulingId === item.id ? (
+                              <div className="mt-3 space-y-2 rounded-md border border-emerald-700/80 bg-zinc-900/95 p-2.5">
+                                <p className="text-[11px] font-bold text-emerald-400">
+                                  📅 Pick New Date & Time:
+                                </p>
+                                <input
+                                  type="date"
+                                  className="w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs text-white outline-none"
+                                  value={rescheduleDate}
+                                  onChange={(e) => setRescheduleDate(e.target.value)}
+                                />
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setRescheduleAllDay(true);
+                                      setRescheduleTime('');
+                                    }}
+                                    className={`rounded px-2 py-1 text-[10px] font-bold uppercase ${
+                                      rescheduleAllDay
+                                        ? 'bg-emerald-500 text-black'
+                                        : 'bg-zinc-800 text-zinc-400 hover:text-white'
+                                    }`}
+                                  >
+                                    ALL DAY
+                                  </button>
+                                  <input
+                                    type="time"
+                                    className="w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs text-white outline-none"
+                                    value={rescheduleTime}
+                                    onChange={(e) => {
+                                      setRescheduleTime(e.target.value);
+                                      setRescheduleAllDay(!e.target.value);
+                                    }}
+                                  />
+                                </div>
+                                <div className="flex gap-1.5 pt-1">
+                                  <button
+                                    type="button"
+                                    disabled={saving}
+                                    onClick={() => confirmRescheduleFromLimbo(item)}
+                                    className="flex-1 rounded bg-emerald-500 py-1 text-xs font-bold text-black hover:bg-emerald-400"
+                                  >
+                                    Confirm Schedule
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setReschedulingId(null)}
+                                    className="rounded bg-zinc-800 px-2.5 py-1 text-xs text-zinc-300 hover:bg-zinc-700"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-purple-900/40 pt-2">
+                                <button
+                                  type="button"
+                                  onClick={() => openReschedulePicker(item)}
+                                  className="rounded bg-emerald-500 px-2.5 py-1 text-xs font-bold text-black hover:bg-emerald-400"
+                                >
+                                  📅 Reschedule
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => toggleCompleted(item)}
+                                  className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-xs text-zinc-300 hover:bg-zinc-800"
+                                >
+                                  ✓ Mark Done
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => deleteItem(item.id)}
+                                  className="ml-auto rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-xs text-red-400 hover:bg-red-950/50"
+                                >
+                                  Delete
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </section>
+
+              {/* CUSTOM LISTS SECTION */}
               <section className="rounded-xl border border-emerald-950 bg-zinc-950/85 backdrop-blur-sm p-5 sticky top-6">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -3356,7 +3631,8 @@ function encodeCategoryMeta(
   customDays,
   dueTime,
   customPriority = '',
-  alertMins = 'none'
+  alertMins = 'none',
+  inLimbo = false
 ) {
   const cat = categoryName || 'Personal';
   const et = entryType || 'task';
@@ -3374,6 +3650,7 @@ function encodeCategoryMeta(
     urgent: customPriority === URGENT_PRIORITY,
     customPriority: customPriority || JUST_DO_IT_PRIORITY,
     alertMins: alertMins || 'none',
+    inLimbo: Boolean(inLimbo),
   });
 }
 
@@ -3388,6 +3665,7 @@ function parseCategoryMeta(rawCategory) {
       urgent: false,
       customPriority: '',
       alertMins: 'none',
+      inLimbo: false,
     };
   }
 
@@ -3404,6 +3682,7 @@ function parseCategoryMeta(rawCategory) {
           urgent: Boolean(obj.urgent),
           customPriority: obj.customPriority || (obj.urgent ? URGENT_PRIORITY : ''),
           alertMins: obj.alertMins !== undefined ? String(obj.alertMins) : 'none',
+          inLimbo: Boolean(obj.inLimbo),
         };
       }
     } catch {
@@ -3420,6 +3699,7 @@ function parseCategoryMeta(rawCategory) {
     urgent: false,
     customPriority: '',
     alertMins: 'none',
+    inLimbo: false,
   };
 }
 
