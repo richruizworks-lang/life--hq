@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -47,8 +48,18 @@ const DAILY_QUOTES = [
   'Be stronger than your strongest excuse.',
   'Execution is everything.',
   'Keep showing up.',
-  ' stack the wins, no matter how small.',
+  'Stack the wins, no matter how small.',
 ];
+
+// Deterministic Snowflakes for Christmas Theme
+const SNOWFLAKES = Array.from({ length: 36 }, (_, i) => ({
+  id: i,
+  left: `${(i * 2.85) % 100}%`,
+  duration: `${9 + (i % 8) * 1.5}s`,
+  delay: `-${(i * 1.3) % 12}s`,
+  size: `${10 + (i % 4) * 4}px`,
+  opacity: 0.25 + (i % 4) * 0.12,
+}));
 
 // Weekly NOZONE Schedule (0 = Sunday ... 6 = Saturday)
 // startMin & endMin represent the blocked window in minutes from midnight (0 - 1440)
@@ -219,7 +230,8 @@ function LifeHQPage() {
   const [activeTab, setActiveTab] = useState('today'); // 'today' | 'tomorrow' | 'rotw' | 'weekend' | 'nextweek' | 'later'
   const [categoryFilter, setCategoryFilter] = useState('All Categories');
 
-  // Section Hide/Show Toggles
+  // Section Hide/Show Toggles (Entry Form defaults to hidden on app open so it saves space)
+  const [hideEntryForm, setHideEntryForm] = useState(true);
   const [hideCompletedSection, setHideCompletedSection] = useState(false);
   const [hideFoldersSection, setHideFoldersSection] = useState(false);
 
@@ -343,6 +355,12 @@ function LifeHQPage() {
     const timer = setInterval(updateClockAndDates, 15000);
     return () => clearInterval(timer);
   }, []);
+
+  // Christmas Theme Active Check ( Automatically active through 12/26/2026 )
+  const isChristmasSeason = useMemo(() => {
+    if (!todayStr) return true;
+    return todayStr <= '2026-12-26';
+  }, [todayStr]);
 
   // Compute Daily Rotating Quote based on todayStr
   const dailyQuote = useMemo(() => {
@@ -1408,8 +1426,65 @@ function LifeHQPage() {
   }
 
   return (
-    <main className="min-h-screen bg-black text-zinc-100">
-      <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+    <main
+      className={`relative min-h-screen overflow-x-hidden text-zinc-100 ${
+        isChristmasSeason
+          ? 'bg-[#031109] bg-[radial-gradient(ellipse_at_top,_rgba(153,27,27,0.32)_0%,_rgba(6,78,59,0.28)_45%,_#020804_100%)]'
+          : 'bg-black'
+      }`}
+    >
+      {/* CHRISTMAS SEASON ANIMATED SNOW & LIGHTS (Automatically active until 2026-12-26) */}
+      {isChristmasSeason && (
+        <>
+          <style>{`
+            @keyframes lifehqSnowfall {
+              0% { transform: translateY(-20px) translateX(0px); }
+              50% { transform: translateY(50vh) translateX(12px); }
+              100% { transform: translateY(105vh) translateX(-12px); }
+            }
+          `}</style>
+
+          {/* Top Festive Christmas Lights Bar */}
+          <div className="pointer-events-none sticky top-0 z-20 flex w-full justify-around overflow-hidden border-b border-red-900/40 bg-black/50 py-1 backdrop-blur-sm">
+            {Array.from({ length: 28 }).map((_, idx) => {
+              const colors = [
+                'bg-red-500 shadow-[0_0_10px_#ef4444]',
+                'bg-emerald-400 shadow-[0_0_10px_#34d399]',
+                'bg-amber-300 shadow-[0_0_10px_#fcd34d]',
+                'bg-sky-400 shadow-[0_0_10px_#38bdf8]',
+              ];
+              return (
+                <span
+                  key={idx}
+                  className={`h-2.5 w-2 rounded-full animate-pulse ${colors[idx % colors.length]}`}
+                  style={{ animationDelay: `${(idx % 4) * 0.35}s` }}
+                />
+              );
+            })}
+          </div>
+
+          {/* Gentle Falling Snowflakes Overlay */}
+          <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+            {SNOWFLAKES.map((flake) => (
+              <span
+                key={flake.id}
+                className="absolute top-0 select-none text-white"
+                style={{
+                  left: flake.left,
+                  fontSize: flake.size,
+                  opacity: flake.opacity,
+                  animation: `lifehqSnowfall ${flake.duration} linear infinite`,
+                  animationDelay: flake.delay,
+                }}
+              >
+                ❄
+              </span>
+            ))}
+          </div>
+        </>
+      )}
+
+      <div className="relative z-10 mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
         {/* IN-APP PUSH ALERT TOAST BANNER */}
         {activeAlertToast && (
           <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border-2 border-amber-400 bg-amber-950/90 px-4 py-3 text-amber-100 shadow-[0_0_25px_rgba(251,191,36,0.4)]">
@@ -1508,9 +1583,16 @@ function LifeHQPage() {
 
         <header className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
           <div>
-            <h1 className="text-3xl font-bold tracking-tight text-emerald-400">
-              Rich's Life HQ
-            </h1>
+            <div className="flex items-center gap-2.5">
+              <h1 className="text-3xl font-bold tracking-tight text-emerald-400">
+                {isChristmasSeason ? '🎄 Rich’s Life HQ 🎅' : 'Rich’s Life HQ'}
+              </h1>
+              {isChristmasSeason && (
+                <span className="rounded-full border border-red-500/60 bg-red-950/70 px-2.5 py-0.5 text-[11px] font-bold text-red-200">
+                  ❄️ Holiday Mode
+                </span>
+              )}
+            </div>
             <p className="mt-1 text-sm italic text-emerald-500/80">
               “{dailyQuote}”
             </p>
@@ -1748,7 +1830,7 @@ function LifeHQPage() {
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
             {/* Left 2 Columns: Calendar Grid */}
             <div className="lg:col-span-2 space-y-4">
-              <section className="rounded-xl border border-emerald-950 bg-zinc-950/90 p-4 sm:p-5">
+              <section className="rounded-xl border border-emerald-950 bg-zinc-950/85 backdrop-blur-sm p-4 sm:p-5">
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <div className="flex items-center gap-3">
@@ -1933,7 +2015,7 @@ function LifeHQPage() {
 
             {/* Right Column: Selected Day Inspector (Fits 5 Visible Entries) + Quick Add */}
             <div className="space-y-6">
-              <section className="rounded-xl border border-emerald-950 bg-zinc-950/90 p-5 sticky top-6">
+              <section className="rounded-xl border border-emerald-950 bg-zinc-950/85 backdrop-blur-sm p-5 sticky top-6">
                 <div className="mb-3 flex items-center justify-between border-b border-zinc-800 pb-3">
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
@@ -2189,7 +2271,7 @@ function LifeHQPage() {
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
             {/* Left Main Column (Tasks) */}
             <div className="lg:col-span-2 space-y-6">
-              <section className="rounded-xl border border-emerald-950 bg-zinc-950/90 p-5 shadow-[0_0_25px_rgba(16,185,129,0.05)]">
+              <section className="rounded-xl border border-emerald-950 bg-zinc-950/85 backdrop-blur-sm p-5 shadow-[0_0_25px_rgba(16,185,129,0.05)]">
                 <div className="flex items-center gap-5">
                   <ProgressRing
                     percent={progress}
@@ -2207,171 +2289,195 @@ function LifeHQPage() {
                 </div>
               </section>
 
-              {/* Add Task Bar with ALL DAY Option, Custom Priorities, and Push Alert Selector */}
-              <section className="rounded-xl border border-emerald-950 bg-zinc-950/90 p-3.5">
-                <form
-                  onSubmit={addItem}
-                  className="grid grid-cols-1 gap-2.5 sm:grid-cols-12"
-                >
-                  <input
-                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white placeholder-zinc-500 outline-none focus:border-emerald-500 sm:col-span-5"
-                    placeholder="Add an entry..."
-                    value={form.title}
-                    onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
-                    required
-                  />
-
-                  <select
-                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-amber-300 font-semibold outline-none focus:border-emerald-500 sm:col-span-2"
-                    value={form.entry_type}
-                    onChange={(e) => setForm((f) => ({ ...f, entry_type: e.target.value }))}
-                  >
-                    {ENTRY_TYPES.map((et) => (
-                      <option key={et.value} value={et.value}>
-                        {et.label}
-                      </option>
-                    ))}
-                  </select>
-
-                  <select
-                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500 sm:col-span-2"
-                    value={form.category}
-                    onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
-                  >
-                    {availableCategories.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
-                      </option>
-                    ))}
-                  </select>
-
-                  <select
-                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500 sm:col-span-3"
-                    value={form.priority}
-                    onChange={(e) => setForm((f) => ({ ...f, priority: e.target.value }))}
-                  >
-                    {PRIORITY_OPTIONS.map((po) => (
-                      <option key={po.value} value={po.value}>
-                        {po.label}
-                      </option>
-                    ))}
-                  </select>
-
-                  <textarea
-                    rows={2}
-                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white placeholder-zinc-500 outline-none focus:border-emerald-500 sm:col-span-12"
-                    placeholder="Additional details or notes (optional)..."
-                    value={form.details}
-                    onChange={(e) => setForm((f) => ({ ...f, details: e.target.value }))}
-                  />
-
-                  {/* Scheduled Time Box with 1-Click ALL DAY Toggle */}
-                  <div className="flex items-center justify-between gap-1.5 rounded-md border border-emerald-800/80 bg-zinc-900/90 px-2.5 py-1.5 sm:col-span-4">
-                    <span className="text-xs font-semibold text-emerald-400 shrink-0">
-                      ⏰ Time:
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setForm((f) => ({
-                          ...f,
-                          all_day: true,
-                          due_time: '',
-                          alert_mins: 'none',
-                        }))
-                      }
-                      className={`rounded px-2 py-0.5 text-[11px] font-extrabold uppercase transition shrink-0 ${
-                        form.all_day
-                          ? 'bg-emerald-500 text-black shadow'
-                          : 'border border-zinc-700 bg-zinc-800 text-zinc-400 hover:text-white'
-                      }`}
-                      title="Schedule as an All-Day entry"
-                    >
-                      ALL DAY
-                    </button>
-                    <input
-                      type="time"
-                      className="w-full bg-transparent text-sm text-white outline-none"
-                      value={form.due_time}
-                      onChange={(e) =>
-                        setForm((f) => ({
-                          ...f,
-                          due_time: e.target.value,
-                          all_day: !e.target.value,
-                        }))
-                      }
-                      title="Pick a specific time (automatically switches off ALL DAY)"
-                    />
+              {/* Collapsible Add Task Bar with Hide/Show Button */}
+              <section className="rounded-xl border border-emerald-950 bg-zinc-950/85 backdrop-blur-sm">
+                <div className="flex items-center justify-between px-4 py-3">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-sm font-semibold text-emerald-400">
+                      ➕ Add New Entry
+                    </h2>
+                    {hideEntryForm && (
+                      <span className="text-xs text-zinc-500">
+                        (Click Show to schedule a task, event, or reminder)
+                      </span>
+                    )}
                   </div>
-
-                  {/* Push Notification Alert Selector */}
-                  <select
-                    disabled={form.all_day || !form.due_time}
-                    className={`rounded-md border px-2.5 py-2 text-xs font-semibold outline-none sm:col-span-2 ${
-                      form.all_day || !form.due_time
-                        ? 'border-zinc-800 bg-zinc-900/40 text-zinc-600 cursor-not-allowed'
-                        : 'border-amber-700/80 bg-zinc-900/90 text-amber-300 focus:border-amber-500'
-                    }`}
-                    value={form.all_day ? 'none' : form.alert_mins}
-                    onChange={(e) => setForm((f) => ({ ...f, alert_mins: e.target.value }))}
-                    title="Pick a time above to enable push notification alerts"
-                  >
-                    {ALERT_OPTIONS.map((ao) => (
-                      <option key={ao.value} value={ao.value}>
-                        {ao.label}
-                      </option>
-                    ))}
-                  </select>
-
-                  {/* Date Box (Defaults to Today) */}
-                  <div className="flex items-center justify-between gap-1 rounded-md border border-zinc-800 bg-zinc-900/90 px-2 py-1.5 sm:col-span-2">
-                    <input
-                      type="date"
-                      className="w-full bg-transparent text-xs text-white outline-none"
-                      value={form.due_date}
-                      onChange={(e) => setForm((f) => ({ ...f, due_date: e.target.value }))}
-                      title="Scheduled Date (defaults to Today)"
-                    />
-                  </div>
-
-                  <select
-                    className="rounded-md border border-zinc-800 bg-zinc-900/90 px-2.5 py-2 text-xs text-emerald-300 outline-none focus:border-emerald-500 sm:col-span-2"
-                    value={form.recurrence}
-                    onChange={(e) => setForm((f) => ({ ...f, recurrence: e.target.value }))}
-                  >
-                    {RECURRENCE_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-
-                  {form.recurrence === 'custom' ? (
-                    <div className="flex items-center gap-1 sm:col-span-1">
-                      <input
-                        type="number"
-                        min="1"
-                        max="365"
-                        className="w-full rounded-md border border-zinc-800 bg-zinc-900/90 px-2 py-2 text-sm text-white outline-none focus:border-emerald-500"
-                        value={form.custom_days}
-                        onChange={(e) =>
-                          setForm((f) => ({ ...f, custom_days: e.target.value }))
-                        }
-                        placeholder="Days"
-                      />
-                    </div>
-                  ) : null}
-
                   <button
-                    disabled={saving}
-                    className={`rounded-md bg-emerald-500 px-4 py-2 text-sm font-semibold text-black transition hover:bg-emerald-400 disabled:opacity-50 ${
-                      form.recurrence === 'custom' ? 'sm:col-span-1' : 'sm:col-span-2'
-                    }`}
-                    type="submit"
+                    type="button"
+                    onClick={() => setHideEntryForm((prev) => !prev)}
+                    className="rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs font-medium text-emerald-300 transition hover:bg-zinc-800"
                   >
-                    {saving ? '...' : 'Add'}
+                    {hideEntryForm ? '+ Show Entry Form' : 'Hide'}
                   </button>
-                </form>
+                </div>
+
+                {!hideEntryForm && (
+                  <div className="border-t border-emerald-950/80 p-3.5">
+                    <form
+                      onSubmit={addItem}
+                      className="grid grid-cols-1 gap-2.5 sm:grid-cols-12"
+                    >
+                      <input
+                        className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white placeholder-zinc-500 outline-none focus:border-emerald-500 sm:col-span-5"
+                        placeholder="Add an entry..."
+                        value={form.title}
+                        onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+                        required
+                      />
+
+                      <select
+                        className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-amber-300 font-semibold outline-none focus:border-emerald-500 sm:col-span-2"
+                        value={form.entry_type}
+                        onChange={(e) => setForm((f) => ({ ...f, entry_type: e.target.value }))}
+                      >
+                        {ENTRY_TYPES.map((et) => (
+                          <option key={et.value} value={et.value}>
+                            {et.label}
+                          </option>
+                        ))}
+                      </select>
+
+                      <select
+                        className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500 sm:col-span-2"
+                        value={form.category}
+                        onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
+                      >
+                        {availableCategories.map((cat) => (
+                          <option key={cat} value={cat}>
+                            {cat}
+                          </option>
+                        ))}
+                      </select>
+
+                      <select
+                        className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500 sm:col-span-3"
+                        value={form.priority}
+                        onChange={(e) => setForm((f) => ({ ...f, priority: e.target.value }))}
+                      >
+                        {PRIORITY_OPTIONS.map((po) => (
+                          <option key={po.value} value={po.value}>
+                            {po.label}
+                          </option>
+                        ))}
+                      </select>
+
+                      <textarea
+                        rows={2}
+                        className="rounded-md border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white placeholder-zinc-500 outline-none focus:border-emerald-500 sm:col-span-12"
+                        placeholder="Additional details or notes (optional)..."
+                        value={form.details}
+                        onChange={(e) => setForm((f) => ({ ...f, details: e.target.value }))}
+                      />
+
+                      {/* Scheduled Time Box with 1-Click ALL DAY Toggle */}
+                      <div className="flex items-center justify-between gap-1.5 rounded-md border border-emerald-800/80 bg-zinc-900/90 px-2.5 py-1.5 sm:col-span-4">
+                        <span className="text-xs font-semibold text-emerald-400 shrink-0">
+                          ⏰ Time:
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setForm((f) => ({
+                              ...f,
+                              all_day: true,
+                              due_time: '',
+                              alert_mins: 'none',
+                            }))
+                          }
+                          className={`rounded px-2 py-0.5 text-[11px] font-extrabold uppercase transition shrink-0 ${
+                            form.all_day
+                              ? 'bg-emerald-500 text-black shadow'
+                              : 'border border-zinc-700 bg-zinc-800 text-zinc-400 hover:text-white'
+                          }`}
+                          title="Schedule as an All-Day entry"
+                        >
+                          ALL DAY
+                        </button>
+                        <input
+                          type="time"
+                          className="w-full bg-transparent text-sm text-white outline-none"
+                          value={form.due_time}
+                          onChange={(e) =>
+                            setForm((f) => ({
+                              ...f,
+                              due_time: e.target.value,
+                              all_day: !e.target.value,
+                            }))
+                          }
+                          title="Pick a specific time (automatically switches off ALL DAY)"
+                        />
+                      </div>
+
+                      {/* Push Notification Alert Selector */}
+                      <select
+                        disabled={form.all_day || !form.due_time}
+                        className={`rounded-md border px-2.5 py-2 text-xs font-semibold outline-none sm:col-span-2 ${
+                          form.all_day || !form.due_time
+                            ? 'border-zinc-800 bg-zinc-900/40 text-zinc-600 cursor-not-allowed'
+                            : 'border-amber-700/80 bg-zinc-900/90 text-amber-300 focus:border-amber-500'
+                        }`}
+                        value={form.all_day ? 'none' : form.alert_mins}
+                        onChange={(e) => setForm((f) => ({ ...f, alert_mins: e.target.value }))}
+                        title="Pick a time above to enable push notification alerts"
+                      >
+                        {ALERT_OPTIONS.map((ao) => (
+                          <option key={ao.value} value={ao.value}>
+                            {ao.label}
+                          </option>
+                        ))}
+                      </select>
+
+                      {/* Date Box (Defaults to Today) */}
+                      <div className="flex items-center justify-between gap-1 rounded-md border border-zinc-800 bg-zinc-900/90 px-2 py-1.5 sm:col-span-2">
+                        <input
+                          type="date"
+                          className="w-full bg-transparent text-xs text-white outline-none"
+                          value={form.due_date}
+                          onChange={(e) => setForm((f) => ({ ...f, due_date: e.target.value }))}
+                          title="Scheduled Date (defaults to Today)"
+                        />
+                      </div>
+
+                      <select
+                        className="rounded-md border border-zinc-800 bg-zinc-900/90 px-2.5 py-2 text-xs text-emerald-300 outline-none focus:border-emerald-500 sm:col-span-2"
+                        value={form.recurrence}
+                        onChange={(e) => setForm((f) => ({ ...f, recurrence: e.target.value }))}
+                      >
+                        {RECURRENCE_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+
+                      {form.recurrence === 'custom' ? (
+                        <div className="flex items-center gap-1 sm:col-span-1">
+                          <input
+                            type="number"
+                            min="1"
+                            max="365"
+                            className="w-full rounded-md border border-zinc-800 bg-zinc-900/90 px-2 py-2 text-sm text-white outline-none focus:border-emerald-500"
+                            value={form.custom_days}
+                            onChange={(e) =>
+                              setForm((f) => ({ ...f, custom_days: e.target.value }))
+                            }
+                            placeholder="Days"
+                          />
+                        </div>
+                      ) : null}
+
+                      <button
+                        disabled={saving}
+                        className={`rounded-md bg-emerald-500 px-4 py-2 text-sm font-semibold text-black transition hover:bg-emerald-400 disabled:opacity-50 ${
+                          form.recurrence === 'custom' ? 'sm:col-span-1' : 'sm:col-span-2'
+                        }`}
+                        type="submit"
+                      >
+                        {saving ? '...' : 'Add'}
+                      </button>
+                    </form>
+                  </div>
+                )}
               </section>
 
               {/* TAB NAVIGATION */}
@@ -2426,7 +2532,7 @@ function LifeHQPage() {
                 </div>
               </div>
 
-              <section className="rounded-xl border border-emerald-950 bg-zinc-950/90">
+              <section className="rounded-xl border border-emerald-950 bg-zinc-950/85 backdrop-blur-sm">
                 <div className="border-b border-emerald-950/80 px-4 py-3">
                   <h2 className="text-sm font-semibold text-emerald-400">Open Entries</h2>
                 </div>
@@ -2741,7 +2847,7 @@ function LifeHQPage() {
               </section>
 
               {/* COMPLETED TODAY SECTION WITH HIDE/SHOW BUTTON */}
-              <section className="rounded-xl border border-purple-900/70 bg-purple-950/15">
+              <section className="rounded-xl border border-purple-900/70 bg-purple-950/15 backdrop-blur-sm">
                 <div className="flex items-center justify-between border-b border-purple-900/50 px-4 py-3">
                   <div className="flex items-center gap-2">
                     <h2 className="text-sm font-semibold text-purple-200">Completed Today</h2>
@@ -2806,7 +2912,7 @@ function LifeHQPage() {
 
             {/* Right Side Column (Grouped Custom Lists with Hide/Show Button) */}
             <div className="space-y-6">
-              <section className="rounded-xl border border-emerald-950 bg-zinc-950/90 p-5 sticky top-6">
+              <section className="rounded-xl border border-emerald-950 bg-zinc-950/85 backdrop-blur-sm p-5 sticky top-6">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <h2 className="text-base font-semibold text-emerald-400">Custom Lists</h2>
