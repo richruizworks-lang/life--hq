@@ -235,11 +235,13 @@ function LifeHQPage() {
   const [hideLimboSection, setHideLimboSection] = useState(false);
   const [hideFoldersSection, setHideFoldersSection] = useState(false);
 
-  // Limbo Reschedule Mini-Picker State
+  // Limbo Reschedule Mini-Picker State (Single + Bulk)
   const [reschedulingId, setReschedulingId] = useState(null);
   const [rescheduleDate, setRescheduleDate] = useState('');
   const [rescheduleTime, setRescheduleTime] = useState('');
   const [rescheduleAllDay, setRescheduleAllDay] = useState(true);
+  const [showBulkReschedule, setShowBulkReschedule] = useState(false);
+  const [bulkRescheduleDate, setBulkRescheduleDate] = useState('');
 
   // Interactive Built-In Calendar State (SSR-safe initial null)
   const [calendarMonthDate, setCalendarMonthDate] = useState(null);
@@ -353,9 +355,11 @@ function LifeHQPage() {
     updateClockAndDates();
     const initialNow = new Date();
     const initDateStr = toDateInputValue(initialNow);
+    const initTomorrowStr = toDateInputValue(addDays(initialNow, 1));
     setForm((f) => ({ ...f, due_date: initDateStr, due_time: '', all_day: true }));
     setBannerDate(initDateStr);
     setRescheduleDate(initDateStr);
+    setBulkRescheduleDate(initTomorrowStr);
     setSelectedCalendarDate(initDateStr);
     setCalendarMonthDate(new Date(initialNow.getFullYear(), initialNow.getMonth(), 1));
 
@@ -977,7 +981,7 @@ function LifeHQPage() {
     return 'Medium';
   }
 
-  // --- LIMBO / READY TO RESCHEDULE FUNCTIONS ---
+  // --- LIMBO / READY TO RESCHEDULE FUNCTIONS (SINGLE + BULK) ---
   async function moveItemToLimbo(item) {
     try {
       setSaving(true);
@@ -1006,6 +1010,45 @@ function LifeHQPage() {
       await loadItems();
     } catch (e) {
       setError(e.message || 'Failed to move item to Limbo');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function moveAllTodayToLimbo() {
+    if (dueTodayItems.length === 0) return;
+
+    try {
+      setSaving(true);
+      setError('');
+
+      await Promise.all(
+        dueTodayItems.map((item) => {
+          const meta = parseCategoryMeta(item.category);
+          const encodedCategory = encodeCategoryMeta(
+            meta.category || 'Personal',
+            meta.entryType || 'task',
+            meta.recType || 'none',
+            meta.recDays || 3,
+            meta.dueTime || '',
+            item.displayPriority || JUST_DO_IT_PRIORITY,
+            meta.alertMins || 'none',
+            true // inLimbo = true
+          );
+
+          return supabaseRequest(`/rest/v1/tasks?id=eq.${item.id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({
+              category: encodedCategory,
+            }),
+          });
+        })
+      );
+
+      setHideLimboSection(false);
+      await loadItems();
+    } catch (e) {
+      setError(e.message || 'Failed to move today’s items to Limbo');
     } finally {
       setSaving(false);
     }
@@ -1050,6 +1093,48 @@ function LifeHQPage() {
       await loadItems();
     } catch (e) {
       setError(e.message || 'Failed to reschedule item from Limbo');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function confirmBulkRescheduleFromLimbo() {
+    if (limboItems.length === 0) return;
+
+    try {
+      setSaving(true);
+      setError('');
+
+      const targetDate = bulkRescheduleDate || tomorrowStr || todayStr || toDateInputValue(new Date());
+
+      await Promise.all(
+        limboItems.map((item) => {
+          const meta = parseCategoryMeta(item.category);
+          const encodedCategory = encodeCategoryMeta(
+            meta.category || 'Personal',
+            meta.entryType || 'task',
+            meta.recType || 'none',
+            meta.recDays || 3,
+            meta.dueTime || '',
+            item.displayPriority || JUST_DO_IT_PRIORITY,
+            meta.alertMins || 'none',
+            false // inLimbo = false
+          );
+
+          return supabaseRequest(`/rest/v1/tasks?id=eq.${item.id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({
+              category: encodedCategory,
+              due_date: targetDate,
+            }),
+          });
+        })
+      );
+
+      setShowBulkReschedule(false);
+      await loadItems();
+    } catch (e) {
+      setError(e.message || 'Failed to bulk reschedule Limbo items');
     } finally {
       setSaving(false);
     }
@@ -1704,7 +1789,7 @@ function LifeHQPage() {
               )}
             </div>
             <p className="mt-1 text-sm italic text-emerald-500/80">
-              “{dailyQuote}”
+              &ldquo;{dailyQuote}&rdquo;
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -2651,8 +2736,25 @@ function LifeHQPage() {
               </div>
 
               <section className="rounded-xl border border-emerald-950 bg-zinc-950/85 backdrop-blur-sm">
-                <div className="border-b border-emerald-950/80 px-4 py-3">
-                  <h2 className="text-sm font-semibold text-emerald-400">Open Entries</h2>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-950/80 px-4 py-3">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-sm font-semibold text-emerald-400">Open Entries</h2>
+                    <span className="rounded-full border border-emerald-800/60 bg-emerald-950/70 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
+                      {visibleItems.length}
+                    </span>
+                  </div>
+
+                  {activeTab === 'today' && dueTodayItems.length > 0 && (
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={moveAllTodayToLimbo}
+                      className="rounded-md border border-purple-500/80 bg-purple-950/70 px-3 py-1 text-xs font-bold text-purple-200 shadow-[0_0_12px_rgba(168,85,247,0.25)] transition hover:bg-purple-600 hover:text-white disabled:opacity-50"
+                      title="Family/Emergency Override: Sweep all of today's open entries into Limbo at once"
+                    >
+                      ⏸️ Move All Today to Limbo ({dueTodayItems.length})
+                    </button>
+                  )}
                 </div>
 
                 {loading ? (
@@ -3040,7 +3142,7 @@ function LifeHQPage() {
             <div className="space-y-6">
               {/* ⏸️ LIMBO / READY TO RESCHEDULE HOLDING BAY */}
               <section className="rounded-xl border border-purple-800/80 bg-zinc-950/90 backdrop-blur-sm p-5 shadow-[0_0_25px_rgba(168,85,247,0.08)]">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <h2 className="text-base font-bold text-purple-300">
                       ⏸️ Limbo (Ready to Reschedule)
@@ -3049,20 +3151,64 @@ function LifeHQPage() {
                       {limboItems.length}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setHideLimboSection((prev) => !prev)}
-                    className="rounded border border-purple-800/60 bg-purple-950/40 px-2.5 py-1 text-xs font-medium text-purple-200 transition hover:bg-purple-900/50"
-                  >
-                    {hideLimboSection ? 'Show' : 'Hide'}
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    {limboItems.length > 1 && !hideLimboSection && (
+                      <button
+                        type="button"
+                        onClick={() => setShowBulkReschedule((prev) => !prev)}
+                        className="rounded border border-emerald-600/80 bg-emerald-950/60 px-2 py-1 text-[11px] font-bold text-emerald-300 hover:bg-emerald-800/60"
+                        title="Reschedule all Limbo items to a new date at once"
+                      >
+                        📅 Reschedule All
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setHideLimboSection((prev) => !prev)}
+                      className="rounded border border-purple-800/60 bg-purple-950/40 px-2.5 py-1 text-xs font-medium text-purple-200 transition hover:bg-purple-900/50"
+                    >
+                      {hideLimboSection ? 'Show' : 'Hide'}
+                    </button>
+                  </div>
                 </div>
 
                 {!hideLimboSection && (
                   <div className="mt-3">
                     <p className="mb-3 text-xs text-zinc-400">
-                      Parked off your Calendar & active schedule until you're ready to drop them back in.
+                      Parked off your Calendar & active schedule until you&apos;re ready to drop them back in.
                     </p>
+
+                    {/* Bulk Reschedule All Picker */}
+                    {showBulkReschedule && limboItems.length > 0 && (
+                      <div className="mb-3 space-y-2 rounded-lg border border-emerald-500/80 bg-emerald-950/30 p-3">
+                        <p className="text-xs font-bold text-emerald-300">
+                          📅 Move All {limboItems.length} Limbo Entries To:
+                        </p>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="date"
+                            className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs text-white outline-none"
+                            value={bulkRescheduleDate}
+                            onChange={(e) => setBulkRescheduleDate(e.target.value)}
+                          />
+                          <button
+                            type="button"
+                            disabled={saving}
+                            onClick={confirmBulkRescheduleFromLimbo}
+                            className="rounded bg-emerald-500 px-3 py-1.5 text-xs font-bold text-black hover:bg-emerald-400 disabled:opacity-50"
+                          >
+                            Confirm All
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setShowBulkReschedule(false)}
+                            className="rounded bg-zinc-800 px-2.5 py-1.5 text-xs text-zinc-300 hover:bg-zinc-700"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      </div>
+                    )}
 
                     {limboItems.length === 0 ? (
                       <div className="rounded-lg border border-dashed border-zinc-800 p-4 text-center text-xs text-zinc-500">
