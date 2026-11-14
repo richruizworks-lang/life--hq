@@ -235,7 +235,8 @@ function LifeHQPage() {
   const [hideLimboSection, setHideLimboSection] = useState(false);
   const [hideFoldersSection, setHideFoldersSection] = useState(false);
 
-  // Limbo Reschedule Mini-Picker State (Single + Bulk)
+  // Snooze & Reschedule Mini-Picker State
+  const [snoozingId, setSnoozingId] = useState(null);
   const [reschedulingId, setReschedulingId] = useState(null);
   const [rescheduleDate, setRescheduleDate] = useState('');
   const [rescheduleTime, setRescheduleTime] = useState('');
@@ -979,6 +980,74 @@ function LifeHQPage() {
     if (p === URGENT_PRIORITY || p === JOB_PRIORITY) return 'High';
     if (p === EASY_WIN_PRIORITY) return 'Low';
     return 'Medium';
+  }
+
+  // --- SNOOZE FUNCTIONS ---
+  async function snoozeItem(item, snoozeType) {
+    try {
+      setSaving(true);
+      setError('');
+
+      const now = new Date();
+      let targetDateStr = item.due_date ? item.due_date.slice(0, 10) : todayStr;
+      let targetTimeStr = item.dueTime || '';
+
+      if (snoozeType === 'limbo') {
+        setSnoozingId(null);
+        await moveItemToLimbo(item);
+        return;
+      } else if (snoozeType === 'tomorrow') {
+        const tm = addDays(new Date(), 1);
+        targetDateStr = toDateInputValue(tm);
+      } else {
+        // +1h or +3h
+        const addHours = snoozeType === '3h' ? 3 : 1;
+        if (!targetTimeStr || !targetTimeStr.includes(':')) {
+          // If no time was set, default to current app time + hours
+          const h = (now.getHours() + addHours) % 24;
+          const m = String(now.getMinutes()).padStart(2, '0');
+          targetTimeStr = `${String(h).padStart(2, '0')}:${m}`;
+        } else {
+          const [hh, mm] = targetTimeStr.split(':').map(Number);
+          const totalMins = (hh || 0) * 60 + (mm || 0) + addHours * 60;
+          const newH = Math.floor(totalMins / 60) % 24;
+          const newM = totalMins % 60;
+          targetTimeStr = `${String(newH).padStart(2, '0')}:${String(newM).padStart(2, '0')}`;
+          if (totalMins >= 1440) {
+            // Bump to next day if past midnight
+            const nextDt = addDays(new Date(targetDateStr + 'T00:00:00'), 1);
+            targetDateStr = toDateInputValue(nextDt);
+          }
+        }
+      }
+
+      const meta = parseCategoryMeta(item.category);
+      const encodedCategory = encodeCategoryMeta(
+        meta.category || 'Personal',
+        meta.entryType || 'task',
+        meta.recType || 'none',
+        meta.recDays || 3,
+        targetTimeStr,
+        item.displayPriority || JUST_DO_IT_PRIORITY,
+        meta.alertMins !== 'none' ? meta.alertMins : '0',
+        false
+      );
+
+      await supabaseRequest(`/rest/v1/tasks?id=eq.${item.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          category: encodedCategory,
+          due_date: targetDateStr,
+        }),
+      });
+
+      setSnoozingId(null);
+      await loadItems();
+    } catch (e) {
+      setError(e.message || 'Failed to snooze item');
+    } finally {
+      setSaving(false);
+    }
   }
 
   // --- LIMBO / READY TO RESCHEDULE FUNCTIONS (SINGLE + BULK) ---
@@ -2322,6 +2391,14 @@ function LifeHQPage() {
                                   >
                                     ⏸️ Limbo
                                   </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setSnoozingId(snoozingId === item.id ? null : item.id)}
+                                    className="rounded border border-amber-600/80 bg-amber-950/60 px-2 py-0.5 text-[10px] font-semibold text-amber-200 hover:bg-amber-800/60"
+                                    title="Snooze entry"
+                                  >
+                                    💤 Snooze
+                                  </button>
                                   <a
                                     href={buildGoogleCalendarEventUrl(item, todayStr)}
                                     target="_blank"
@@ -2345,6 +2422,48 @@ function LifeHQPage() {
                                     Delete
                                   </button>
                                 </div>
+
+                                {/* Snooze Options Dropdown */}
+                                {snoozingId === item.id && (
+                                  <div className="mt-2 flex flex-wrap items-center gap-1 rounded border border-amber-500/60 bg-amber-950/80 p-2 text-[11px]">
+                                    <span className="font-bold text-amber-300 w-full mb-1">💤 Snooze Until:</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => snoozeItem(item, '1h')}
+                                      className="rounded bg-zinc-800 px-2 py-1 text-amber-200 hover:bg-zinc-700"
+                                    >
+                                      +1 Hour
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => snoozeItem(item, '3h')}
+                                      className="rounded bg-zinc-800 px-2 py-1 text-amber-200 hover:bg-zinc-700"
+                                    >
+                                      +3 Hours
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => snoozeItem(item, 'tomorrow')}
+                                      className="rounded bg-zinc-800 px-2 py-1 text-amber-200 hover:bg-zinc-700"
+                                    >
+                                      Tomorrow
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => snoozeItem(item, 'limbo')}
+                                      className="rounded bg-purple-900 px-2 py-1 text-purple-200 hover:bg-purple-800"
+                                    >
+                                      To Limbo
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setSnoozingId(null)}
+                                      className="ml-auto text-zinc-400 hover:text-white px-1"
+                                    >
+                                      ✕
+                                    </button>
+                                  </div>
+                                )}
                               </div>
                             </div>
                           </div>
@@ -3034,6 +3153,14 @@ function LifeHQPage() {
                                 >
                                   ⏸️ Limbo
                                 </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setSnoozingId(snoozingId === item.id ? null : item.id)}
+                                  className="rounded border border-amber-600/80 bg-amber-950/50 px-2.5 py-1 text-xs font-semibold text-amber-200 hover:bg-amber-800/60 hover:text-white"
+                                  title="Snooze entry"
+                                >
+                                  💤 Snooze
+                                </button>
                                 <a
                                   href={buildGoogleCalendarEventUrl(item, todayStr)}
                                   target="_blank"
@@ -3065,6 +3192,50 @@ function LifeHQPage() {
                                   Delete
                                 </button>
                               </div>
+                            </div>
+                          )}
+
+                          {/* Snooze Options Dropdown */}
+                          {snoozingId === item.id && (
+                            <div className="mt-3 flex flex-wrap items-center gap-1.5 rounded-lg border border-amber-500/60 bg-amber-950/90 p-2.5 text-xs">
+                              <span className="font-bold text-amber-300 w-full mb-1">
+                                💤 Snooze &ldquo;{item.cleanTitle}&rdquo; Until:
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => snoozeItem(item, '1h')}
+                                className="rounded bg-zinc-800 px-2.5 py-1 text-amber-200 hover:bg-zinc-700"
+                              >
+                                +1 Hour
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => snoozeItem(item, '3h')}
+                                className="rounded bg-zinc-800 px-2.5 py-1 text-amber-200 hover:bg-zinc-700"
+                              >
+                                +3 Hours
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => snoozeItem(item, 'tomorrow')}
+                                className="rounded bg-zinc-800 px-2.5 py-1 text-amber-200 hover:bg-zinc-700"
+                              >
+                                Tomorrow
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => snoozeItem(item, 'limbo')}
+                                className="rounded bg-purple-900 px-2.5 py-1 text-purple-200 hover:bg-purple-800"
+                              >
+                                To Limbo
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setSnoozingId(null)}
+                                className="ml-auto text-zinc-400 hover:text-white px-2 py-1"
+                              >
+                                Cancel
+                              </button>
                             </div>
                           )}
                         </div>
