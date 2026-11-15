@@ -102,6 +102,7 @@ const ENTRY_TYPES = [
 const RECURRENCE_OPTIONS = [
   { value: 'none', label: 'One-time' },
   { value: 'daily', label: 'Daily (Every Day)' },
+  { value: 'weekdays', label: 'Weekdays (Mon–Fri)' },
   { value: 'weekly', label: 'Weekly (Every 7 Days)' },
   { value: 'monthly', label: 'Monthly' },
   { value: 'custom', label: 'Custom (Every X Days)' },
@@ -4033,6 +4034,7 @@ function formatAlertLabel(alertMins) {
 
 function formatRecurrenceLabel(type, days) {
   if (type === 'daily') return 'Daily';
+  if (type === 'weekdays') return 'Mon–Fri';
   if (type === 'weekly') return 'Weekly';
   if (type === 'monthly') return 'Monthly';
   if (type === 'custom') return `Every ${days || 3}d`;
@@ -4084,6 +4086,15 @@ function calculateNextDueDateOnly(currentDueStr, type, customDays) {
 
   if (type === 'daily') {
     dt.setDate(dt.getDate() + 1);
+  } else if (type === 'weekdays') {
+    const dayOfWeek = dt.getDay(); // 0 = Sun, 5 = Fri, 6 = Sat
+    if (dayOfWeek === 5) {
+      dt.setDate(dt.getDate() + 3); // Friday -> Monday
+    } else if (dayOfWeek === 6) {
+      dt.setDate(dt.getDate() + 2); // Saturday -> Monday
+    } else {
+      dt.setDate(dt.getDate() + 1); // Sun–Thu -> Next weekday
+    }
   } else if (type === 'weekly') {
     dt.setDate(dt.getDate() + 7);
   } else if (type === 'monthly') {
