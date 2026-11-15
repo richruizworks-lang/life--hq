@@ -302,7 +302,7 @@ function LifeHQPage() {
   const [expandedGroups, setExpandedGroups] = useState({});
   const [newItemText, setNewItemText] = useState('');
 
-  // Initialize Local Dates, Boundaries, Notification Permission, and Live Clock on Mount
+  // Initialize Local Dates, Strict Sunday-Saturday Boundaries, Notification Permission, and Live Clock on Mount
   useEffect(() => {
     if (typeof window !== 'undefined' && 'Notification' in window) {
       setNotifPermission(Notification.permission);
@@ -323,33 +323,29 @@ function LifeHQPage() {
       const hh = String(now.getHours()).padStart(2, '0');
       const mm = String(now.getMinutes()).padStart(2, '0');
 
-      const dayOfWeek = now.getDay();
+      const dayOfWeek = now.getDay(); // 0 = Sunday ... 6 = Saturday
 
       setTodayStr(tStr);
       setTomorrowStr(tmStr);
       setNowTimeStr(`${hh}:${mm}`);
       setCurrentDayIndex(dayOfWeek);
 
-      let rotwEndDate = new Date(now);
-      rotwEndDate.setDate(now.getDate() + 4);
+      // Strict Sunday-through-Saturday week boundaries:
+      // Current week ends on this Saturday (6 - dayOfWeek days away)
+      const daysUntilSaturday = 6 - dayOfWeek;
+      const thisSaturday = addDays(now, daysUntilSaturday);
+      const thisFriday = addDays(thisSaturday, -1);
 
-      let saturday = new Date(now);
-      saturday.setDate(now.getDate() + ((6 - dayOfWeek + 7) % 7));
-      if (dayOfWeek === 0) saturday.setDate(now.getDate() + 6);
-      let sunday = new Date(saturday);
-      sunday.setDate(saturday.getDate() + 1);
-
-      let nextMon = new Date(saturday);
-      nextMon.setDate(saturday.getDate() + 2);
-      let nextSun = new Date(nextMon);
-      nextSun.setDate(nextMon.getDate() + 6);
+      // Next Week is strictly next Sunday through next Saturday
+      const nextSunday = addDays(thisSaturday, 1);
+      const nextSaturday = addDays(thisSaturday, 7);
 
       setDateBoundaries({
-        rotwEnd: toDateInputValue(rotwEndDate),
-        weekendStart: toDateInputValue(saturday),
-        weekendEnd: toDateInputValue(sunday),
-        nextWeekStart: toDateInputValue(nextMon),
-        nextWeekEnd: toDateInputValue(nextSun),
+        rotwEnd: toDateInputValue(thisFriday),
+        weekendStart: toDateInputValue(thisSaturday),
+        weekendEnd: toDateInputValue(thisSaturday),
+        nextWeekStart: toDateInputValue(nextSunday),
+        nextWeekEnd: toDateInputValue(nextSaturday),
       });
     }
 
@@ -743,7 +739,7 @@ function LifeHQPage() {
     [normalizedItems, categoryFilter]
   );
 
-  // --- FILTERING LOGIC FOR TABS (Excludes Completed and Limbo Items) ---
+  // --- STRICT SUNDAY-THROUGH-SATURDAY FILTERING LOGIC FOR TABS ---
   const dueTodayItems = useMemo(
     () =>
       normalizedItems
@@ -770,23 +766,21 @@ function LifeHQPage() {
     [normalizedItems, tomorrowStr, categoryFilter]
   );
 
+  // R.O.T.W. covers all remaining weekdays after Tomorrow through Friday of the current Sun-Sat week
   const rotwItems = useMemo(
     () =>
       normalizedItems
         .filter((i) => {
           if (i.status === 'completed' || i.inLimbo || !matchesCategory(i)) return false;
           const dPart = i.due_date ? i.due_date.slice(0, 10) : '';
-          return (
-            dPart > tomorrowStr &&
-            dPart <= dateBoundaries.rotwEnd &&
-            dPart < dateBoundaries.weekendStart
-          );
+          return dPart > tomorrowStr && dPart <= dateBoundaries.rotwEnd;
         })
         .sort(compareTasksByDateAndTime),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [normalizedItems, tomorrowStr, dateBoundaries, categoryFilter]
   );
 
+  // Weekend covers this Saturday (the final day of the current Sunday-Saturday week)
   const weekendItems = useMemo(
     () =>
       normalizedItems
@@ -803,6 +797,7 @@ function LifeHQPage() {
     [normalizedItems, dateBoundaries, categoryFilter]
   );
 
+  // Next Week covers next Sunday through next Saturday
   const nextWeekItems = useMemo(
     () =>
       normalizedItems
@@ -1003,7 +998,6 @@ function LifeHQPage() {
         // +1h or +3h
         const addHours = snoozeType === '3h' ? 3 : 1;
         if (!targetTimeStr || !targetTimeStr.includes(':')) {
-          // If no time was set, default to current app time + hours
           const h = (now.getHours() + addHours) % 24;
           const m = String(now.getMinutes()).padStart(2, '0');
           targetTimeStr = `${String(h).padStart(2, '0')}:${m}`;
@@ -1014,7 +1008,6 @@ function LifeHQPage() {
           const newM = totalMins % 60;
           targetTimeStr = `${String(newH).padStart(2, '0')}:${String(newM).padStart(2, '0')}`;
           if (totalMins >= 1440) {
-            // Bump to next day if past midnight
             const nextDt = addDays(new Date(targetDateStr + 'T00:00:00'), 1);
             targetDateStr = toDateInputValue(nextDt);
           }
@@ -1858,7 +1851,7 @@ function LifeHQPage() {
               )}
             </div>
             <p className="mt-1 text-sm italic text-emerald-500/80">
-              &ldquo;{dailyQuote}&rdquo;
+              “{dailyQuote}”
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -3199,7 +3192,7 @@ function LifeHQPage() {
                           {snoozingId === item.id && (
                             <div className="mt-3 flex flex-wrap items-center gap-1.5 rounded-lg border border-amber-500/60 bg-amber-950/90 p-2.5 text-xs">
                               <span className="font-bold text-amber-300 w-full mb-1">
-                                💤 Snooze &ldquo;{item.cleanTitle}&rdquo; Until:
+                                💤 Snooze “{item.cleanTitle}” Until:
                               </span>
                               <button
                                 type="button"
@@ -3346,7 +3339,7 @@ function LifeHQPage() {
                 {!hideLimboSection && (
                   <div className="mt-3">
                     <p className="mb-3 text-xs text-zinc-400">
-                      Parked off your Calendar & active schedule until you&apos;re ready to drop them back in.
+                      Parked off your Calendar & active schedule until you're ready to drop them back in.
                     </p>
 
                     {/* Bulk Reschedule All Picker */}
@@ -3478,6 +3471,14 @@ function LifeHQPage() {
                                   className="rounded bg-emerald-500 px-2.5 py-1 text-xs font-bold text-black hover:bg-emerald-400"
                                 >
                                   📅 Reschedule
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => snoozeItem(item, 'tomorrow')}
+                                  className="rounded border border-amber-700/80 bg-amber-950/50 px-2 py-1 text-xs font-semibold text-amber-200 hover:bg-amber-900/60"
+                                  title="Push straight to Tomorrow"
+                                >
+                                  💤 Tomorrow
                                 </button>
                                 <button
                                   type="button"
@@ -3932,13 +3933,14 @@ function ProgressRing({ percent = 0, done = 0, total = 0 }) {
 function parseTitleAndDetails(rawTitle) {
   if (!rawTitle) return { title: '', details: '' };
   const parts = rawTitle.split(' — ');
-  if (parts.length > 1) {
+  // Keep short labels like "GYM — WO 2" intact inside the title
+  if (parts.length > 1 && parts[1].trim().length > 12) {
     return {
       title: parts[0].trim(),
       details: parts.slice(1).join(' — ').trim(),
     };
   }
-  return { title: rawTitle.trim(), details: '' };
+  return { title: rawTitle.replace(' — ', ' - ').trim(), details: '' };
 }
 
 function encodeCategoryMeta(
