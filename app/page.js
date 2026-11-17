@@ -2379,17 +2379,9 @@ function LifeHQPage() {
                                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                                   <button
                                     type="button"
-                                    onClick={() => moveItemToLimbo(item)}
-                                    className="rounded border border-purple-700/80 bg-purple-950/60 px-2 py-0.5 text-[10px] font-semibold text-purple-200 hover:bg-purple-800/60"
-                                    title="Move to Limbo (removes from Calendar until you reschedule)"
-                                  >
-                                    ⏸️ Limbo
-                                  </button>
-                                  <button
-                                    type="button"
                                     onClick={() => setSnoozingId(snoozingId === item.id ? null : item.id)}
                                     className="rounded border border-amber-600/80 bg-amber-950/60 px-2 py-0.5 text-[10px] font-semibold text-amber-200 hover:bg-amber-800/60"
-                                    title="Snooze entry"
+                                    title="Snooze entry (+1h, +3h, Tomorrow, or To Limbo)"
                                   >
                                     💤 Snooze
                                   </button>
@@ -3141,17 +3133,9 @@ function LifeHQPage() {
                               <div className="flex flex-wrap shrink-0 items-center gap-1.5 self-end sm:self-start">
                                 <button
                                   type="button"
-                                  onClick={() => moveItemToLimbo(item)}
-                                  className="rounded border border-purple-700/80 bg-purple-950/50 px-2.5 py-1 text-xs font-semibold text-purple-200 hover:bg-purple-800/60 hover:text-white"
-                                  title="Move to Limbo / Ready to Reschedule (removes from Calendar & active tabs)"
-                                >
-                                  ⏸️ Limbo
-                                </button>
-                                <button
-                                  type="button"
                                   onClick={() => setSnoozingId(snoozingId === item.id ? null : item.id)}
                                   className="rounded border border-amber-600/80 bg-amber-950/50 px-2.5 py-1 text-xs font-semibold text-amber-200 hover:bg-amber-800/60 hover:text-white"
-                                  title="Snooze entry"
+                                  title="Snooze entry (+1h, +3h, Tomorrow, or To Limbo)"
                                 >
                                   💤 Snooze
                                 </button>
@@ -3377,7 +3361,7 @@ function LifeHQPage() {
 
                     {limboItems.length === 0 ? (
                       <div className="rounded-lg border border-dashed border-zinc-800 p-4 text-center text-xs text-zinc-500">
-                        No entries in Limbo right now. Click <span className="text-purple-300 font-semibold">⏸️ Limbo</span> on any open entry when plans change!
+                        No entries in Limbo right now. Click <span className="text-amber-300 font-semibold">💤 Snooze → To Limbo</span> on any open entry when plans change!
                       </div>
                     ) : (
                       <div className="space-y-2.5 max-h-96 overflow-y-auto pr-1">
