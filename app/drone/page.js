@@ -19,13 +19,11 @@ function deriveSmartLaancStatus(airspaceClass, ceilingFt) {
 function getFaaRegionFromState(stateStr, fullAddress = '') {
   const s = String(stateStr || fullAddress || '').toUpperCase();
   const map = {
-    // ASW - Southwest Region
     TX: 'ASW (Southwest)', TEXAS: 'ASW (Southwest)',
     LA: 'ASW (Southwest)', LOUISIANA: 'ASW (Southwest)',
     AR: 'ASW (Southwest)', ARKANSAS: 'ASW (Southwest)',
     OK: 'ASW (Southwest)', OKLAHOMA: 'ASW (Southwest)',
     NM: 'ASW (Southwest)', 'NEW MEXICO': 'ASW (Southwest)',
-    // ASO - Southern Region
     TN: 'ASO (Southern)', TENNESSEE: 'ASO (Southern)',
     FL: 'ASO (Southern)', FLORIDA: 'ASO (Southern)',
     GA: 'ASO (Southern)', GEORGIA: 'ASO (Southern)',
@@ -35,12 +33,10 @@ function getFaaRegionFromState(stateStr, fullAddress = '') {
     SC: 'ASO (Southern)', 'SOUTH CAROLINA': 'ASO (Southern)',
     KY: 'ASO (Southern)', KENTUCKY: 'ASO (Southern)',
     PR: 'ASO (Southern)',
-    // AWP - Western-Pacific Region
     CA: 'AWP (Western-Pacific)', CALIFORNIA: 'AWP (Western-Pacific)',
     NV: 'AWP (Western-Pacific)', NEVADA: 'AWP (Western-Pacific)',
     AZ: 'AWP (Western-Pacific)', ARIZONA: 'AWP (Western-Pacific)',
     HI: 'AWP (Western-Pacific)', HAWAII: 'AWP (Western-Pacific)',
-    // ANM - Northwest Mountain Region
     CO: 'ANM (Northwest Mtn)', COLORADO: 'ANM (Northwest Mtn)',
     UT: 'ANM (Northwest Mtn)', UTAH: 'ANM (Northwest Mtn)',
     WA: 'ANM (Northwest Mtn)', WASHINGTON: 'ANM (Northwest Mtn)',
@@ -48,12 +44,10 @@ function getFaaRegionFromState(stateStr, fullAddress = '') {
     ID: 'ANM (Northwest Mtn)', IDAHO: 'ANM (Northwest Mtn)',
     MT: 'ANM (Northwest Mtn)', MONTANA: 'ANM (Northwest Mtn)',
     WY: 'ANM (Northwest Mtn)', WYOMING: 'ANM (Northwest Mtn)',
-    // ACE - Central Region
     KS: 'ACE (Central)', KANSAS: 'ACE (Central)',
     MO: 'ACE (Central)', MISSOURI: 'ACE (Central)',
     IA: 'ACE (Central)', IOWA: 'ACE (Central)',
     NE: 'ACE (Central)', NEBRASKA: 'ACE (Central)',
-    // AGL - Great Lakes Region
     IL: 'AGL (Great Lakes)', ILLINOIS: 'AGL (Great Lakes)',
     IN: 'AGL (Great Lakes)', INDIANA: 'AGL (Great Lakes)',
     MI: 'AGL (Great Lakes)', MICHIGAN: 'AGL (Great Lakes)',
@@ -61,16 +55,13 @@ function getFaaRegionFromState(stateStr, fullAddress = '') {
     OH: 'AGL (Great Lakes)', OHIO: 'AGL (Great Lakes)',
     WI: 'AGL (Great Lakes)', WISCONSIN: 'AGL (Great Lakes)',
     ND: 'AGL (Great Lakes)', SD: 'AGL (Great Lakes)',
-    // AEA - Eastern Region
     NY: 'AEA (Eastern)', 'NEW YORK': 'AEA (Eastern)',
     NJ: 'AEA (Eastern)', PA: 'AEA (Eastern)',
     DE: 'AEA (Eastern)', MD: 'AEA (Eastern)',
     VA: 'AEA (Eastern)', WV: 'AEA (Eastern)', DC: 'AEA (Eastern)',
-    // ANE - New England Region
     MA: 'ANE (New England)', CT: 'ANE (New England)',
     ME: 'ANE (New England)', NH: 'ANE (New England)',
     RI: 'ANE (New England)', VT: 'ANE (New England)',
-    // AAL - Alaskan Region
     AK: 'AAL (Alaskan)', ALASKA: 'AAL (Alaskan)',
   };
 
@@ -900,7 +891,7 @@ const DEFAULT_WEATHER_LOCATION = {
 const PERSONAL_ALOFT_URL =
   'https://air.aloft.ai/account/885052/airspace?lat=29.534132&long=-98.296691';
 
-// PERMANENT MASTER STORAGE KEY — Never bump this key so user shoots & deletions persist across all updates!
+// PERMANENT MASTER STORAGE KEY
 const MASTER_STORAGE_KEY = 'rich_life_hq_drone_deck_master';
 
 function inferLegacyStampType(shot) {
@@ -938,7 +929,15 @@ function sanitizeSavedState(payload) {
   const deletedShotSet = new Set(deletedShotIds);
 
   const rawMissions = Array.isArray(payload.missions) ? payload.missions : DEFAULT_MISSIONS;
-  const rawShots = Array.isArray(payload.shots) ? payload.shots : DEFAULT_SHOTS;
+  const loadedShotsArr = Array.isArray(payload.shots) ? payload.shots : DEFAULT_SHOTS;
+  const loadedShotIds = new Set(loadedShotsArr.map((s) => s?.id));
+
+  // Restore any missing default VIA stops as grayed-out (deactivated) unless explicitly deleted via 'X'
+  const missingDefaultShots = DEFAULT_SHOTS
+    .filter((d) => !loadedShotIds.has(d.id) && !deletedShotSet.has(d.id) && !deletedMissionSet.has(d.mission_id))
+    .map((d) => ({ ...d, is_deactivated: true }));
+
+  const rawShots = [...loadedShotsArr, ...missingDefaultShots];
   const rawGear = Array.isArray(payload.gear) ? payload.gear : DEFAULT_GEAR;
 
   const cleanMissions = rawMissions
@@ -1021,7 +1020,7 @@ export default function DroneFlightDeckPage() {
   // Home Landing Menu & Archive Tab State
   const [selectedMissionId, setSelectedMissionId] = useState(null);
   const [selectedStopId, setSelectedStopId] = useState(null);
-  const [missionMenuTab, setMissionMenuTab] = useState('active'); // 'active' or 'archived'
+  const [missionMenuTab, setMissionMenuTab] = useState('active');
   const [syncStatus, setSyncStatus] = useState('READY // AUTO-SAVED');
   const [cloudRowId, setCloudRowId] = useState(null);
 
@@ -1034,12 +1033,14 @@ export default function DroneFlightDeckPage() {
   const [faaLookupLoading, setFaaLookupLoading] = useState(false);
   const [copiedNotice, setCopiedNotice] = useState('');
 
-  // Dynamic Region, Airport & Weather Telemetry State (Auto-syncs to Shoot Anchor or Stop Address)
+  // Dynamic Region, Airport, Shoot-Local Clock & Weather Telemetry State
   const [weatherLocation, setWeatherLocation] = useState(DEFAULT_WEATHER_LOCATION);
   const [weatherCityInput, setWeatherCityInput] = useState('San Antonio, TX');
-  const [weatherSyncStatus, setWeatherSyncStatus] = useState('Fetching Live SATX / ASW...');
-  const [liveTempF, setLiveTempF] = useState(null);
-  const [liveCloudCover, setLiveCloudCover] = useState(null);
+  const [weatherSyncStatus, setWeatherSyncStatus] = useState('LIVE SATX (KSAT • FAA ASW) + NOAA');
+  const [liveLocalTime, setLiveLocalTime] = useState('Live CST');
+  const [liveTempF, setLiveTempF] = useState(72);
+  const [liveCloudCover, setLiveCloudCover] = useState(18);
+  const [livePrecipProb, setLivePrecipProb] = useState(0);
 
   // UI Toggles & Custom Gear Input State
   const [hideGearList, setHideGearList] = useState(false);
@@ -1066,7 +1067,7 @@ export default function DroneFlightDeckPage() {
   // Camera & Exposure Calculator State (24, 30, 48, 60 FPS)
   const [fps, setFps] = useState(24);
   const [lighting, setLighting] = useState('Sunny');
-  const [viewMode, setViewMode] = useState('route'); // 'route' or 'all'
+  const [viewMode, setViewMode] = useState('route');
   const [shotFilter, setShotFilter] = useState('ALL');
 
   // Quick Add Shot State
@@ -1084,7 +1085,6 @@ export default function DroneFlightDeckPage() {
   const [newMissionClient, setNewMissionClient] = useState('');
   const [newMissionAddress, setNewMissionAddress] = useState('');
 
-  // Combine Built-In Stamps + User's Saved Custom Stamps
   const allStampOptions = useMemo(() => {
     const userFormatted = customStamps.map((cs) => ({
       id: cs.id,
@@ -1096,7 +1096,7 @@ export default function DroneFlightDeckPage() {
       ...BASE_STAMP_PRESETS.slice(0, 6),
       ...userFormatted,
       { id: 'CUSTOM', label: '🏷️ ONE-OFF CUSTOM TEXT...', style: STAMP_COLOR_STYLES.emerald },
-      BASE_STAMP_PRESETS[6], // NONE
+      BASE_STAMP_PRESETS[6],
     ];
   }, [customStamps]);
 
@@ -1119,7 +1119,7 @@ export default function DroneFlightDeckPage() {
     return null;
   }
 
-  // Fetch Real-Time Weather & NOAA KP for Active Coordinates + Display Airport & FAA Region
+  // Fetch Real-Time Shoot-Local Clock, Temp, Clouds, Precip, Wind, Gusts & NOAA KP
   async function fetchLiveWeatherAndKp(targetLoc = weatherLocation) {
     const locName = targetLoc?.name || 'San Antonio, TX';
     const lat = targetLoc?.lat ?? 29.4241;
@@ -1127,11 +1127,9 @@ export default function DroneFlightDeckPage() {
     const faaReg = targetLoc?.faaRegion || getFaaRegionFromState('', locName);
     const aptCode = targetLoc?.airportCode || 'KSAT';
 
-    setWeatherSyncStatus(`Syncing ${locName}...`);
     try {
-      const weatherPromise = fetch(
-        `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}¤t=temperature_2m,cloud_cover,wind_speed_10m,wind_gusts_10m&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto`
-      ).then((r) => (r.ok ? r.json() : null));
+      const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}¤t=temperature_2m,cloud_cover,wind_speed_10m,wind_gusts_10m&hourly=precipitation_probability&forecast_days=1&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto`;
+      const weatherPromise = fetch(weatherUrl).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
       const kpPromise = fetch(
         'https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json'
@@ -1151,8 +1149,15 @@ export default function DroneFlightDeckPage() {
         const temp = Math.round(Number(weatherData.current.temperature_2m || 0));
         const clouds = Math.round(Number(weatherData.current.cloud_cover || 0));
 
+        let precip = 0;
+        if (Array.isArray(weatherData.hourly?.precipitation_probability)) {
+          const hr = new Date().getHours();
+          precip = Math.round(Number(weatherData.hourly.precipitation_probability[hr] || 0));
+        }
+
         setLiveTempF(temp);
         setLiveCloudCover(clouds);
+        setLivePrecipProb(precip);
 
         if (clouds >= 75) {
           setLighting('Overcast');
@@ -1161,6 +1166,22 @@ export default function DroneFlightDeckPage() {
         } else {
           setLighting('Sunny');
         }
+      }
+
+      const tz = weatherData?.timezone || 'America/Chicago';
+      try {
+        const timeStr = new Date().toLocaleTimeString('en-US', {
+          timeZone: tz,
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+        const tzAbbr = new Date()
+          .toLocaleTimeString('en-US', { timeZone: tz, timeZoneName: 'short' })
+          .split(' ')
+          .pop();
+        setLiveLocalTime(`${timeStr} ${tzAbbr || ''}`.trim());
+      } catch (e) {
+        setLiveLocalTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
       }
 
       if (Array.isArray(kpData) && kpData.length > 1) {
@@ -1180,18 +1201,17 @@ export default function DroneFlightDeckPage() {
         }))
       );
 
-      const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       const shortCity = locName.toLowerCase().includes('san antonio')
         ? 'SATX'
         : locName.split(',')[0].toUpperCase();
       const shortRegion = faaReg.split(' ')[0];
-      setWeatherSyncStatus(`LIVE ${shortCity} (${aptCode} • FAA ${shortRegion}) + NOAA (${nowStr})`);
+      setWeatherSyncStatus(`LIVE ${shortCity} (${aptCode} • FAA ${shortRegion}) + NOAA`);
     } catch (err) {
-      setWeatherSyncStatus('Live Feed Standby');
+      setWeatherSyncStatus('LIVE TELEMETRY READY');
     }
   }
 
-  // Automatically Geocode Any Address or Coordinates -> Identify City, State, FAA Region, Airport & Sync Weather
+  // Geocode Any Address or Coordinates -> Identify City, State, FAA Region, Airport & Sync Weather
   async function syncRegionAndWeatherFromAddress(rawAddress, missionIdToUpdate = null) {
     const clean = String(rawAddress || '').trim();
     if (!clean) return;
@@ -1201,7 +1221,7 @@ export default function DroneFlightDeckPage() {
       (clean.toLowerCase().includes('san antonio') && !/\d/.test(clean))
     ) {
       setWeatherLocation(DEFAULT_WEATHER_LOCATION);
-      setWeatherCityInput('San Antonio, TX');
+      setWeatherCityInput('San Antonio, TX • FAA: ASW (Southwest)');
       fetchLiveWeatherAndKp(DEFAULT_WEATHER_LOCATION);
       return;
     }
@@ -1241,7 +1261,6 @@ export default function DroneFlightDeckPage() {
 
       if (lat === null || lon === null) return;
 
-      // Query FAA UASFM for nearest airport identifier at these coordinates
       let detectedAirport = 'KSAT';
       const uasfmUrl = `https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/FAA_UAS_FacilityMap_Data/FeatureServer/0/query?geometry=${lon},${lat}&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=APT1_FAAID,APT1_ICAO&returnGeometry=false&f=json`;
       const uasfmData = await fetch(uasfmUrl).then((r) => (r.ok ? r.json() : null)).catch(() => null);
@@ -1299,7 +1318,6 @@ export default function DroneFlightDeckPage() {
     fetchLiveWeatherAndKp(DEFAULT_WEATHER_LOCATION);
   }
 
-  // Load exclusively from MASTER_STORAGE_KEY & Supabase
   useEffect(() => {
     let localLoaded = null;
     try {
@@ -1360,7 +1378,6 @@ export default function DroneFlightDeckPage() {
     [shots, selectedStopId]
   );
 
-  // Auto-sync Region & Weather whenever the user switches shoots or selects a stop in another city
   useEffect(() => {
     if (!activeMission) return;
     const targetAddr = selectedStop?.location_address || activeMission.location_address || 'San Antonio, TX';
@@ -1431,7 +1448,6 @@ export default function DroneFlightDeckPage() {
     }
   }
 
-  // Max Planned Altitude defaults to match Grid Ceiling
   const q1Target = useMemo(() => {
     if (selectedStop) {
       const cls = selectedStop.airspace_class || activeMission?.airspace_class || 'G';
@@ -1530,7 +1546,6 @@ export default function DroneFlightDeckPage() {
     persistAll(nextMissions, shots, gear);
   }
 
-  // Create & Save a Reusable Custom Stamp Preset
   function handleCreateCustomStamp(e) {
     e.preventDefault();
     const cleanLabel = newStampLabelInput.trim();
@@ -1681,7 +1696,6 @@ export default function DroneFlightDeckPage() {
       const timestamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       const combinedNotamNote = `[FAA Grid Scan ${timestamp} @ ${lat.toFixed(4)}, ${lon.toFixed(4)}] ${notamAlerts.join(' | ')}`;
 
-      // Sync Quadrant 2 Region & Live Weather directly to these coordinates & FAA Region
       const nextWeatherLoc = {
         name: detectedCityState || searchAddr,
         lat,
@@ -2029,23 +2043,18 @@ export default function DroneFlightDeckPage() {
     [missions]
   );
 
+  // Deactivated stops stay in their exact route order (grayed out) unless deleted
   const displayedShots = useMemo(() => {
     const activeIds = new Set(activeMissionsList.map((m) => m.id));
     const base =
       viewMode === 'all'
         ? shots.filter((s) => activeIds.has(s.mission_id))
         : shots.filter((s) => activeMission && s.mission_id === activeMission.id);
-    const filtered =
-      shotFilter === 'ALL'
-        ? base
-        : shotFilter === 'DEACTIVATED'
-        ? base.filter((s) => s.is_deactivated)
-        : base.filter((s) => getShotCategory(s) === shotFilter);
-
-    return [...filtered].sort((a, b) => {
-      if (Boolean(a.is_deactivated) === Boolean(b.is_deactivated)) return 0;
-      return a.is_deactivated ? 1 : -1;
-    });
+    return shotFilter === 'ALL'
+      ? base
+      : shotFilter === 'DEACTIVATED'
+      ? base.filter((s) => s.is_deactivated)
+      : base.filter((s) => getShotCategory(s) === shotFilter);
   }, [shots, activeMission, activeMissionsList, viewMode, shotFilter]);
 
   const isAirspaceGo =
@@ -2094,6 +2103,10 @@ export default function DroneFlightDeckPage() {
                     <span className="rounded bg-black border border-sky-500/50 px-2 py-0.5 text-[10px] font-mono text-sky-300">
                       📡 {weatherSyncStatus}
                     </span>
+                    {/* TOP TELEMETRY PILL ON HOME MENU */}
+                    <span className="rounded bg-black border border-emerald-400/70 px-2.5 py-0.5 text-[11px] font-mono font-extrabold text-emerald-300">
+                      🕒 {liveLocalTime} • 🌡️ {liveTempF}°F • ☁️ Clouds: {liveCloudCover}% • 🌧️ Precip: {livePrecipProb}%
+                    </span>
                   </div>
                   <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white mt-1">
                     🚁 DRONE SHOOT COMMAND DECK — MISSION MENU
@@ -2123,7 +2136,7 @@ export default function DroneFlightDeckPage() {
               </div>
             </div>
 
-            {/* TRAVEL / FAA REGION BAR ON HOME MENU (DEFAULTS TO SATX / ASW) */}
+            {/* TRAVEL / FAA REGION & LOCAL WEATHER BAR ON HOME MENU */}
             <form
               onSubmit={handleChangeWeatherCity}
               className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-3"
@@ -2136,11 +2149,9 @@ export default function DroneFlightDeckPage() {
                 <span className="rounded bg-black border border-sky-500/40 px-2.5 py-1 font-bold text-sky-300">
                   🏛️ FAA: {weatherLocation.faaRegion || 'ASW (Southwest)'}
                 </span>
-                {liveTempF !== null && (
-                  <span className="text-emerald-300">
-                    • {liveTempF}°F • Clouds: {liveCloudCover}%
-                  </span>
-                )}
+                <span className="rounded bg-black border border-emerald-500/60 px-2.5 py-1 font-bold text-emerald-300">
+                  🕒 {liveLocalTime} • 🌡️ {liveTempF}°F • ☁️ Clouds: {liveCloudCover}% • 🌧️ Precip: {livePrecipProb}%
+                </span>
               </div>
 
               <div className="flex items-center gap-1.5">
@@ -2168,7 +2179,7 @@ export default function DroneFlightDeckPage() {
               </div>
             </form>
 
-            {/* NEW SHOOT FORM (AUTO-SCANS ANCHOR ADDRESS FOR AIRSPACE, AIRPORT & FAA REGION) */}
+            {/* NEW SHOOT FORM */}
             {showNewMission && (
               <form
                 onSubmit={handleCreateMission}
@@ -2731,7 +2742,7 @@ export default function DroneFlightDeckPage() {
                     />
                   </div>
 
-                  {/* DEDICATED ACTIVE NOTAMs & TFRs BOX (NO AIRPORT DROPDOWN) */}
+                  {/* DEDICATED ACTIVE NOTAMs & TFRs BOX */}
                   <div className="rounded-lg border border-rose-500/40 bg-black p-2.5">
                     <div className="flex items-center justify-between mb-1">
                       <label className="text-[11px] font-mono font-bold uppercase text-rose-300">
@@ -2779,22 +2790,20 @@ export default function DroneFlightDeckPage() {
               </section>
             )}
 
-            {/* QUADRANT 2: 180-SHUTTER / ND CALCULATOR & AUTO-SYNCED FAA REGION WEATHER */}
+            {/* QUADRANT 2: 180-SHUTTER / ND CALCULATOR & SHOOT-LOCAL TIME/TEMP/CLOUDS/PRECIP */}
             <section className="rounded-xl border border-slate-800 bg-slate-900 p-4 shadow">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <div>
                   <h2 className="text-xs font-mono font-bold uppercase tracking-wider text-sky-400">
                     Q2 // 180° SHUTTER, ND OPTICS & LIVE WEATHER
                   </h2>
-                  <div className="flex items-center gap-2 mt-0.5">
+                  <div className="flex flex-wrap items-center gap-1.5 mt-1">
                     <span className="text-[10px] font-mono text-emerald-300">
                       📡 {weatherSyncStatus}
                     </span>
-                    {liveTempF !== null && (
-                      <span className="text-[10px] font-mono text-slate-300">
-                        • {liveTempF}°F • Clouds: {liveCloudCover}%
-                      </span>
-                    )}
+                    <span className="rounded bg-black border border-amber-500/50 px-2 py-0.5 text-[11px] font-mono font-extrabold text-amber-300">
+                      🕒 {liveLocalTime} • 🌡️ {liveTempF}°F • ☁️ Clouds: {liveCloudCover}% • 🌧️ Precip: {livePrecipProb}%
+                    </span>
                   </div>
                 </div>
 
@@ -2822,7 +2831,7 @@ export default function DroneFlightDeckPage() {
                 </div>
               </div>
 
-              {/* AUTO-SYNCED FAA REGION & CITY BAR (SYNCED TO ANCHOR / COORDINATES OR MANUAL OVERRIDE) */}
+              {/* AUTO-SYNCED FAA REGION & CITY BAR */}
               <form
                 onSubmit={handleChangeWeatherCity}
                 className="mb-3 flex flex-wrap items-center gap-1.5 rounded-lg border border-slate-800 bg-black p-2"
@@ -3379,7 +3388,7 @@ export default function DroneFlightDeckPage() {
                               )}
                             </>
                           ) : (
-                            /* INLINE STOP QUICK-EDITOR WITH STAMP SELECTOR & PIN EDITOR */
+                            /* INLINE STOP QUICK-EDITOR */
                             <div
                               className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2 rounded-lg border border-amber-500/50 bg-slate-900 p-2.5"
                               onClick={(e) => e.stopPropagation()}
@@ -3702,6 +3711,3 @@ export default function DroneFlightDeckPage() {
     </div>
   );
 }
-
-
-

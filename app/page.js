@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
@@ -61,7 +61,6 @@ const SNOWFLAKES = Array.from({ length: 36 }, (_, i) => ({
 }));
 
 // Weekly NOZONE Schedule (0 = Sunday ... 6 = Saturday)
-// startMin & endMin represent the blocked window in minutes from midnight (0 - 1440)
 const NOZONE_SCHEDULE = {
   0: null, // Sunday: Open (No banner)
   1: { label: 'NOZONE UNTIL 11 AM', startMin: 0, endMin: 11 * 60 }, // Monday: Blocked 12am - 11am
@@ -219,7 +218,7 @@ function LifeHQPage() {
   const [activeAlertToast, setActiveAlertToast] = useState(null);
   const firedAlertsRef = useRef({});
 
-  // Custom Event Banner Drawer State
+  // Custom Event Banner Drawer State (Defaults to false / hidden)
   const [showBannerCreator, setShowBannerCreator] = useState(false);
   const [bannerText, setBannerText] = useState('');
   const [bannerDate, setBannerDate] = useState('');
@@ -230,11 +229,22 @@ function LifeHQPage() {
   const [activeTab, setActiveTab] = useState('today'); // 'today' | 'tomorrow' | 'rotw' | 'weekend' | 'nextweek' | 'later'
   const [categoryFilter, setCategoryFilter] = useState('All Categories');
 
-  // Section Hide/Show Toggles
-  const [hideEntryForm, setHideEntryForm] = useState(true);
-  const [hideCompletedSection, setHideCompletedSection] = useState(false);
-  const [hideLimboSection, setHideLimboSection] = useState(false);
-  const [hideFoldersSection, setHideFoldersSection] = useState(false);
+  // EXPLICIT SHOW STATES — ALL HARD-DEFAULTED TO FALSE (HIDDEN ON ALL SCREENS)
+  const [showEntryForm, setShowEntryForm] = useState(false);
+  const [showCompletedSection, setShowCompletedSection] = useState(false);
+  const [showLimboSection, setShowLimboSection] = useState(false);
+  const [showCustomListsSection, setShowCustomListsSection] = useState(false);
+
+  // Helper to collapse all sections at once
+  function collapseAllMenus() {
+    setShowEntryForm(false);
+    setShowCompletedSection(false);
+    setShowLimboSection(false);
+    setShowCustomListsSection(false);
+    setShowBannerCreator(false);
+    setActiveListId(null);
+    setExpandedGroups({});
+  }
 
   // Snooze & Reschedule Mini-Picker State
   const [snoozingId, setSnoozingId] = useState(null);
@@ -303,6 +313,11 @@ function LifeHQPage() {
   const [expandedGroups, setExpandedGroups] = useState({});
   const [newItemText, setNewItemText] = useState('');
 
+  // Re-lock all menus to hidden on any tab, view, or filter change
+  useEffect(() => {
+    collapseAllMenus();
+  }, [activeTab, viewMode, calendarSubMode, categoryFilter]);
+
   // Initialize Local Dates, Strict Sunday-Saturday Boundaries, Notification Permission, and Live Clock on Mount
   useEffect(() => {
     if (typeof window !== 'undefined' && 'Notification' in window) {
@@ -332,7 +347,6 @@ function LifeHQPage() {
       setCurrentDayIndex(dayOfWeek);
 
       // Strict Sunday-through-Saturday week boundaries:
-      // Current week ends on this Saturday (6 - dayOfWeek days away)
       const daysUntilSaturday = 6 - dayOfWeek;
       const thisSaturday = addDays(now, daysUntilSaturday);
       const thisFriday = addDays(thisSaturday, -1);
@@ -674,7 +688,6 @@ function LifeHQPage() {
 
       const alertKey = `${item.id}_${dPart}_${item.dueTime}_${item.alertMins}`;
 
-      // Trigger if current time has reached the alert window (within 15 mins of the scheduled time)
       if (
         currentTotalMins >= triggerTotalMins &&
         currentTotalMins <= itemTotalMins + 5 &&
@@ -767,7 +780,6 @@ function LifeHQPage() {
     [normalizedItems, tomorrowStr, categoryFilter]
   );
 
-  // R.O.T.W. covers all remaining weekdays after Tomorrow through Friday of the current Sun-Sat week
   const rotwItems = useMemo(
     () =>
       normalizedItems
@@ -781,7 +793,6 @@ function LifeHQPage() {
     [normalizedItems, tomorrowStr, dateBoundaries, categoryFilter]
   );
 
-  // Weekend covers this Saturday (the final day of the current Sunday-Saturday week)
   const weekendItems = useMemo(
     () =>
       normalizedItems
@@ -798,7 +809,6 @@ function LifeHQPage() {
     [normalizedItems, dateBoundaries, categoryFilter]
   );
 
-  // Next Week covers next Sunday through next Saturday
   const nextWeekItems = useMemo(
     () =>
       normalizedItems
@@ -996,7 +1006,6 @@ function LifeHQPage() {
         const tm = addDays(new Date(), 1);
         targetDateStr = toDateInputValue(tm);
       } else {
-        // +1h or +3h
         const addHours = snoozeType === '3h' ? 3 : 1;
         if (!targetTimeStr || !targetTimeStr.includes(':')) {
           const h = (now.getHours() + addHours) % 24;
@@ -1044,7 +1053,7 @@ function LifeHQPage() {
     }
   }
 
-  // --- LIMBO / READY TO RESCHEDULE FUNCTIONS (SINGLE + BULK) ---
+  // --- LIMBO / READY TO RESCHEDULE FUNCTIONS (SINGLE + BULK — Never Auto-Opens Limbo Section) ---
   async function moveItemToLimbo(item) {
     try {
       setSaving(true);
@@ -1069,7 +1078,6 @@ function LifeHQPage() {
         }),
       });
 
-      setHideLimboSection(false);
       await loadItems();
     } catch (e) {
       setError(e.message || 'Failed to move item to Limbo');
@@ -1108,7 +1116,6 @@ function LifeHQPage() {
         })
       );
 
-      setHideLimboSection(false);
       await loadItems();
     } catch (e) {
       setError(e.message || 'Failed to move today’s items to Limbo');
@@ -1141,7 +1148,7 @@ function LifeHQPage() {
         targetTime,
         item.displayPriority || JUST_DO_IT_PRIORITY,
         targetTime ? meta.alertMins || 'none' : 'none',
-        false // inLimbo = false (back on schedule!)
+        false // inLimbo = false
       );
 
       await supabaseRequest(`/rest/v1/tasks?id=eq.${item.id}`, {
@@ -1909,13 +1916,6 @@ function LifeHQPage() {
               📆 Open GCal
             </a>
             <a
-              href="/drone"
-              className="rounded-md border border-amber-500/60 bg-amber-950/50 px-3 py-1.5 text-xs sm:text-sm font-semibold text-amber-300 transition hover:bg-amber-500 hover:text-black"
-              title="Open Part 107 Drone Shoot Command & VIA Route Tracker"
-            >
-              🚁 Drone Deck
-            </a>
-            <a
               href="https://gemini.google.com/app"
               target="_blank"
               rel="noopener noreferrer"
@@ -1926,7 +1926,10 @@ function LifeHQPage() {
             </a>
             <button
               type="button"
-              onClick={() => setViewMode('today')}
+              onClick={() => {
+                collapseAllMenus();
+                setViewMode('today');
+              }}
               className={`rounded-md px-3.5 py-1.5 text-xs sm:text-sm font-semibold transition ${
                 viewMode === 'today'
                   ? 'bg-emerald-500 text-black'
@@ -1937,7 +1940,10 @@ function LifeHQPage() {
             </button>
             <button
               type="button"
-              onClick={() => setViewMode('calendar')}
+              onClick={() => {
+                collapseAllMenus();
+                setViewMode('calendar');
+              }}
               className={`rounded-md px-3.5 py-1.5 text-xs sm:text-sm font-semibold transition ${
                 viewMode === 'calendar'
                   ? 'bg-emerald-500 text-black'
@@ -1948,7 +1954,10 @@ function LifeHQPage() {
             </button>
             <button
               type="button"
-              onClick={() => setViewMode('archive')}
+              onClick={() => {
+                collapseAllMenus();
+                setViewMode('archive');
+              }}
               className={`rounded-md px-3.5 py-1.5 text-xs sm:text-sm font-semibold transition ${
                 viewMode === 'archive'
                   ? 'bg-emerald-500 text-black'
@@ -2604,29 +2613,29 @@ function LifeHQPage() {
                 </div>
               </section>
 
-              {/* Collapsible Add Task Bar with Hide/Show Button */}
+              {/* Collapsible Add Task Bar — Defaults to Hidden (showEntryForm === false) */}
               <section className="rounded-xl border border-emerald-950 bg-zinc-950/85 backdrop-blur-sm">
                 <div className="flex items-center justify-between px-4 py-3">
                   <div className="flex items-center gap-2">
                     <h2 className="text-sm font-semibold text-emerald-400">
                       ➕ Add New Entry
                     </h2>
-                    {hideEntryForm && (
+                    {!showEntryForm && (
                       <span className="text-xs text-zinc-500">
-                        (Click Show to schedule a task, event, or reminder)
+                        (Hidden — click Show to add an entry)
                       </span>
                     )}
                   </div>
                   <button
                     type="button"
-                    onClick={() => setHideEntryForm((prev) => !prev)}
+                    onClick={() => setShowEntryForm((prev) => !prev)}
                     className="rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs font-medium text-emerald-300 transition hover:bg-zinc-800"
                   >
-                    {hideEntryForm ? '+ Show Entry Form' : 'Hide'}
+                    {showEntryForm ? 'Hide' : '+ Show Entry Form'}
                   </button>
                 </div>
 
-                {!hideEntryForm && (
+                {showEntryForm && (
                   <div className="border-t border-emerald-950/80 p-3.5">
                     <form
                       onSubmit={addItem}
@@ -2795,37 +2804,55 @@ function LifeHQPage() {
                 )}
               </section>
 
-              {/* TAB NAVIGATION */}
+              {/* TAB NAVIGATION (Clicking any tab also forces all menus hidden) */}
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap gap-1.5">
                   <TabButton
                     active={activeTab === 'today'}
-                    onClick={() => setActiveTab('today')}
+                    onClick={() => {
+                      collapseAllMenus();
+                      setActiveTab('today');
+                    }}
                     label="Today"
                   />
                   <TabButton
                     active={activeTab === 'tomorrow'}
-                    onClick={() => setActiveTab('tomorrow')}
+                    onClick={() => {
+                      collapseAllMenus();
+                      setActiveTab('tomorrow');
+                    }}
                     label="Tomorrow"
                   />
                   <TabButton
                     active={activeTab === 'rotw'}
-                    onClick={() => setActiveTab('rotw')}
+                    onClick={() => {
+                      collapseAllMenus();
+                      setActiveTab('rotw');
+                    }}
                     label="R.O.T.W."
                   />
                   <TabButton
                     active={activeTab === 'weekend'}
-                    onClick={() => setActiveTab('weekend')}
+                    onClick={() => {
+                      collapseAllMenus();
+                      setActiveTab('weekend');
+                    }}
                     label="Weekend"
                   />
                   <TabButton
                     active={activeTab === 'nextweek'}
-                    onClick={() => setActiveTab('nextweek')}
+                    onClick={() => {
+                      collapseAllMenus();
+                      setActiveTab('nextweek');
+                    }}
                     label="Next Week"
                   />
                   <TabButton
                     active={activeTab === 'later'}
-                    onClick={() => setActiveTab('later')}
+                    onClick={() => {
+                      collapseAllMenus();
+                      setActiveTab('later');
+                    }}
                     label="Later"
                   />
                 </div>
@@ -2834,7 +2861,10 @@ function LifeHQPage() {
                   <span className="text-emerald-500">Filter:</span>
                   <select
                     value={categoryFilter}
-                    onChange={(e) => setCategoryFilter(e.target.value)}
+                    onChange={(e) => {
+                      collapseAllMenus();
+                      setCategoryFilter(e.target.value);
+                    }}
                     className="rounded-md border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-sm text-zinc-200 outline-none focus:border-emerald-500"
                   >
                     <option value="All Categories">All Categories</option>
@@ -2861,10 +2891,10 @@ function LifeHQPage() {
                       type="button"
                       disabled={saving}
                       onClick={moveAllTodayToLimbo}
-                      className="rounded-md border border-purple-500/80 bg-purple-950/70 px-3 py-1 text-xs font-bold text-purple-200 shadow-[0_0_12px_rgba(168,85,247,0.25)] transition hover:bg-purple-600 hover:text-white disabled:opacity-50"
-                      title="Family/Emergency Override: Sweep all of today's open entries into Limbo at once"
+                      className="rounded-md border border-purple-500/80 bg-purple-950/70 px-3.5 py-1 text-xs font-extrabold tracking-wider text-purple-200 shadow-[0_0_12px_rgba(168,85,247,0.25)] transition hover:bg-purple-600 hover:text-white disabled:opacity-50"
+                      title="Sweep all of today's open entries into Limbo at once"
                     >
-                      ⏸️ NOVEMBER
+                      NOVEMBER
                     </button>
                   )}
                 </div>
@@ -3230,9 +3260,9 @@ function LifeHQPage() {
                 )}
               </section>
 
-              {/* COMPLETED TODAY SECTION WITH HIDE/SHOW BUTTON */}
+              {/* COMPLETED TODAY SECTION — Defaults to Hidden (showCompletedSection === false) */}
               <section className="rounded-xl border border-purple-900/70 bg-purple-950/15 backdrop-blur-sm">
-                <div className="flex items-center justify-between border-b border-purple-900/50 px-4 py-3">
+                <div className="flex items-center justify-between px-4 py-3">
                   <div className="flex items-center gap-2">
                     <h2 className="text-sm font-semibold text-purple-200">Completed Today</h2>
                     <span className="rounded-full bg-purple-950/80 border border-purple-800/60 px-2 py-0.5 text-[11px] font-semibold text-purple-300">
@@ -3241,15 +3271,15 @@ function LifeHQPage() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => setHideCompletedSection((prev) => !prev)}
+                    onClick={() => setShowCompletedSection((prev) => !prev)}
                     className="rounded border border-purple-800/60 bg-purple-950/50 px-2.5 py-1 text-xs font-medium text-purple-200 transition hover:bg-purple-900/60"
                   >
-                    {hideCompletedSection ? 'Show' : 'Hide'}
+                    {showCompletedSection ? 'Hide' : 'Show'}
                   </button>
                 </div>
 
-                {!hideCompletedSection && (
-                  <div className="p-4">
+                {showCompletedSection && (
+                  <div className="border-t border-purple-900/50 p-4">
                     {completedTodayItems.length === 0 ? (
                       <p className="text-sm text-zinc-400">No completed items yet.</p>
                     ) : (
@@ -3294,9 +3324,9 @@ function LifeHQPage() {
               </section>
             </div>
 
-            {/* Right Side Column: LIMBO HOLDING ROOM + CUSTOM LISTS */}
+            {/* Right Side Column: LIMBO HOLDING ROOM + CUSTOM LISTS (Both Default to Hidden) */}
             <div className="space-y-6">
-              {/* ⏸️ LIMBO / READY TO RESCHEDULE HOLDING BAY */}
+              {/* ⏸️ LIMBO / READY TO RESCHEDULE HOLDING BAY — Defaults to Hidden (showLimboSection === false) */}
               <section className="rounded-xl border border-purple-800/80 bg-zinc-950/90 backdrop-blur-sm p-5 shadow-[0_0_25px_rgba(168,85,247,0.08)]">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
@@ -3308,7 +3338,7 @@ function LifeHQPage() {
                     </span>
                   </div>
                   <div className="flex items-center gap-1.5">
-                    {limboItems.length > 1 && !hideLimboSection && (
+                    {limboItems.length > 1 && showLimboSection && (
                       <button
                         type="button"
                         onClick={() => setShowBulkReschedule((prev) => !prev)}
@@ -3320,16 +3350,16 @@ function LifeHQPage() {
                     )}
                     <button
                       type="button"
-                      onClick={() => setHideLimboSection((prev) => !prev)}
+                      onClick={() => setShowLimboSection((prev) => !prev)}
                       className="rounded border border-purple-800/60 bg-purple-950/40 px-2.5 py-1 text-xs font-medium text-purple-200 transition hover:bg-purple-900/50"
                     >
-                      {hideLimboSection ? 'Show' : 'Hide'}
+                      {showLimboSection ? 'Hide' : 'Show'}
                     </button>
                   </div>
                 </div>
 
-                {!hideLimboSection && (
-                  <div className="mt-3">
+                {showLimboSection && (
+                  <div className="mt-3 border-t border-purple-900/40 pt-3">
                     <p className="mb-3 text-xs text-zinc-400">
                       Parked off your Calendar & active schedule until you're ready to drop them back in.
                     </p>
@@ -3496,7 +3526,7 @@ function LifeHQPage() {
                 )}
               </section>
 
-              {/* CUSTOM LISTS SECTION */}
+              {/* CUSTOM LISTS SECTION — Defaults to Hidden (showCustomListsSection === false) */}
               <section className="rounded-xl border border-emerald-950 bg-zinc-950/85 backdrop-blur-sm p-5 sticky top-6">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -3506,7 +3536,7 @@ function LifeHQPage() {
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
-                    {activeList && !hideFoldersSection && (
+                    {activeList && showCustomListsSection && (
                       <button
                         type="button"
                         onClick={() => setActiveListId(null)}
@@ -3517,16 +3547,16 @@ function LifeHQPage() {
                     )}
                     <button
                       type="button"
-                      onClick={() => setHideFoldersSection((prev) => !prev)}
+                      onClick={() => setShowCustomListsSection((prev) => !prev)}
                       className="rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs font-medium text-emerald-300 transition hover:bg-zinc-800"
                     >
-                      {hideFoldersSection ? 'Show' : 'Hide'}
+                      {showCustomListsSection ? 'Hide' : 'Show'}
                     </button>
                   </div>
                 </div>
 
-                {!hideFoldersSection && (
-                  <div className="mt-4">
+                {showCustomListsSection && (
+                  <div className="mt-4 border-t border-emerald-950/80 pt-4">
                     {/* Create New List Box with Group / Folder Selector */}
                     <div className="mb-4 space-y-2 rounded-lg border border-zinc-800/80 bg-zinc-900/40 p-3">
                       <div className="flex gap-2">
@@ -3925,7 +3955,6 @@ function ProgressRing({ percent = 0, done = 0, total = 0 }) {
 function parseTitleAndDetails(rawTitle) {
   if (!rawTitle) return { title: '', details: '' };
   const parts = rawTitle.split(' — ');
-  // Keep short labels like "GYM — WO 2" intact inside the title
   if (parts.length > 1 && parts[1].trim().length > 12) {
     return {
       title: parts[0].trim(),
