@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
@@ -10,10 +10,10 @@ const JUST_DO_IT_PRIORITY = 'JUST DO IT';
 const EASY_WIN_PRIORITY = 'EASY WIN';
 
 const PRIORITY_OPTIONS = [
-  { value: EASY_WIN_PRIORITY, label: `⚡ ${EASY_WIN_PRIORITY}` },
-  { value: JUST_DO_IT_PRIORITY, label: `🚀 ${JUST_DO_IT_PRIORITY}` },
-  { value: JOB_PRIORITY, label: `💵 ${JOB_PRIORITY}` },
-  { value: URGENT_PRIORITY, label: `🔥 ${URGENT_PRIORITY}` },
+  { value: EASY_WIN_PRIORITY, label: `âš¡ ${EASY_WIN_PRIORITY}` },
+  { value: JUST_DO_IT_PRIORITY, label: `ðŸš€ ${JUST_DO_IT_PRIORITY}` },
+  { value: JOB_PRIORITY, label: `ðŸ’µ ${JOB_PRIORITY}` },
+  { value: URGENT_PRIORITY, label: `ðŸ”¥ ${URGENT_PRIORITY}` },
 ];
 
 const DAILY_QUOTES = [
@@ -23,7 +23,7 @@ const DAILY_QUOTES = [
   'Action is the foundational key to all success.',
   'Do something today that your future self will thank you for.',
   'Momentum is built one completed task at a time.',
-  'Don’t wait for inspiration. Create it through action.',
+  'Donâ€™t wait for inspiration. Create it through action.',
   'Consistency beats intensity every single time.',
   'Your future is created by what you do today, not tomorrow.',
   'Win the morning, win the day.',
@@ -33,10 +33,10 @@ const DAILY_QUOTES = [
   'Energy flows where intention goes.',
   'Make each day your masterpiece.',
   'Success is the sum of small efforts repeated day in and day out.',
-  'You don’t have to be great to start, but you have to start to be great.',
+  'You donâ€™t have to be great to start, but you have to start to be great.',
   'Stay focused, ignore the noise, and execute.',
   'Every strike brings me closer to the next home run.',
-  'Hard work beats talent when talent doesn’t work hard.',
+  'Hard work beats talent when talent doesnâ€™t work hard.',
   'Own your schedule or your schedule will own you.',
   'Dream big. Start small. Act now.',
   'Great things never came from comfort zones.',
@@ -101,19 +101,19 @@ const ENTRY_TYPES = [
 const RECURRENCE_OPTIONS = [
   { value: 'none', label: 'One-time' },
   { value: 'daily', label: 'Daily (Every Day)' },
-  { value: 'weekdays', label: 'Weekdays (Mon–Fri)' },
+  { value: 'weekdays', label: 'Weekdays (Monâ€“Fri)' },
   { value: 'weekly', label: 'Weekly (Every 7 Days)' },
   { value: 'monthly', label: 'Monthly' },
   { value: 'custom', label: 'Custom (Every X Days)' },
 ];
 
 const ALERT_OPTIONS = [
-  { value: 'none', label: '🔕 No Alert' },
-  { value: '0', label: '🔔 At Scheduled Time' },
-  { value: '5', label: '🔔 5m Before' },
-  { value: '15', label: '🔔 15m Before' },
-  { value: '30', label: '🔔 30m Before' },
-  { value: '60', label: '🔔 1h Before' },
+  { value: 'none', label: 'ðŸ”• No Alert' },
+  { value: '0', label: 'ðŸ”” At Scheduled Time' },
+  { value: '5', label: 'ðŸ”” 5m Before' },
+  { value: '15', label: 'ðŸ”” 15m Before' },
+  { value: '30', label: 'ðŸ”” 30m Before' },
+  { value: '60', label: 'ðŸ”” 1h Before' },
 ];
 
 function playAlertChime() {
@@ -229,7 +229,7 @@ function LifeHQPage() {
   const [activeTab, setActiveTab] = useState('today'); // 'today' | 'tomorrow' | 'rotw' | 'weekend' | 'nextweek' | 'later'
   const [categoryFilter, setCategoryFilter] = useState('All Categories');
 
-  // EXPLICIT SHOW STATES — ALL HARD-DEFAULTED TO FALSE (HIDDEN ON ALL SCREENS)
+  // EXPLICIT SHOW STATES â€” ALL HARD-DEFAULTED TO FALSE (HIDDEN ON ALL SCREENS)
   const [showEntryForm, setShowEntryForm] = useState(false);
   const [showCompletedSection, setShowCompletedSection] = useState(false);
   const [showLimboSection, setShowLimboSection] = useState(false);
@@ -701,10 +701,10 @@ function LifeHQPage() {
         }
 
         const timeFormatted = formatDueBadge(item.fullDueDateTime, todayStr, tomorrowStr);
-        const alertTitle = `⏰ Upcoming ${item.entryTypeTag.toUpperCase()}: ${item.cleanTitle}`;
+        const alertTitle = `â° Upcoming ${item.entryTypeTag.toUpperCase()}: ${item.cleanTitle}`;
         const alertBody = `${
           leadMins === 0 ? 'Starting now' : `Coming up in ${leadMins} min`
-        } (${timeFormatted}) • ${item.actualCategory}`;
+        } (${timeFormatted}) â€¢ ${item.actualCategory}`;
 
         playAlertChime();
         setActiveAlertToast({
@@ -743,7 +743,7 @@ function LifeHQPage() {
     return item.actualCategory === categoryFilter;
   };
 
-  // --- LIMBO ITEMS (Ready to Reschedule Holding Room — Hidden from Calendar & Active Tabs) ---
+  // --- LIMBO ITEMS (Ready to Reschedule Holding Room â€” Hidden from Calendar & Active Tabs) ---
   const limboItems = useMemo(
     () =>
       normalizedItems.filter(
@@ -1053,7 +1053,7 @@ function LifeHQPage() {
     }
   }
 
-  // --- LIMBO / READY TO RESCHEDULE FUNCTIONS (SINGLE + BULK — Never Auto-Opens Limbo Section) ---
+  // --- LIMBO / READY TO RESCHEDULE FUNCTIONS (SINGLE + BULK â€” Never Auto-Opens Limbo Section) ---
   async function moveItemToLimbo(item) {
     try {
       setSaving(true);
@@ -1118,7 +1118,7 @@ function LifeHQPage() {
 
       await loadItems();
     } catch (e) {
-      setError(e.message || 'Failed to move today’s items to Limbo');
+      setError(e.message || 'Failed to move todayâ€™s items to Limbo');
     } finally {
       setSaving(false);
     }
@@ -1279,7 +1279,7 @@ function LifeHQPage() {
       }
 
       const fullTitle = form.details.trim()
-        ? `${form.title.trim()} — ${form.details.trim()}`
+        ? `${form.title.trim()} â€” ${form.details.trim()}`
         : form.title.trim();
 
       const datePart = form.due_date || todayStr || toDateInputValue(new Date());
@@ -1372,7 +1372,7 @@ function LifeHQPage() {
       }
 
       const fullTitle = editForm.details.trim()
-        ? `${editForm.title.trim()} — ${editForm.details.trim()}`
+        ? `${editForm.title.trim()} â€” ${editForm.details.trim()}`
         : editForm.title.trim();
 
       const datePart = editForm.due_date || todayStr || toDateInputValue(new Date());
@@ -1435,7 +1435,7 @@ function LifeHQPage() {
             item.recurrenceDays
           );
           const cleanBaseTitle = parseTitleAndDetails(item.title).title;
-          const fullNextTitle = item.details ? `${cleanBaseTitle} — ${item.details}` : cleanBaseTitle;
+          const fullNextTitle = item.details ? `${cleanBaseTitle} â€” ${item.details}` : cleanBaseTitle;
 
           await supabaseRequest('/rest/v1/tasks', {
             method: 'POST',
@@ -1645,7 +1645,7 @@ function LifeHQPage() {
         : ['(No items in this list yet)'];
     const bodyLines = [
       `${list.title.toUpperCase()}`,
-      `Folder: ${list.group || 'General'} • ${
+      `Folder: ${list.group || 'General'} â€¢ ${
         list.listType === 'recurring' ? 'Recurring List' : 'One-Time List'
       }`,
       '',
@@ -1742,7 +1742,7 @@ function LifeHQPage() {
                   animationDelay: flake.delay,
                 }}
               >
-                ❄
+                â„
               </span>
             ))}
           </div>
@@ -1773,10 +1773,10 @@ function LifeHQPage() {
             {activeTopBanners.map((b) => {
               const isTodayEvent = b.daysAway === 0;
               const badgeLabel = isTodayEvent
-                ? "🎯 TODAY'S BIG EVENT"
+                ? "ðŸŽ¯ TODAY'S BIG EVENT"
                 : b.daysAway === 1
-                ? `⏳ TOMORROW (${formatDueBadge(b.dateStr, todayStr, tomorrowStr)})`
-                : `⏳ IN ${b.daysAway} DAYS (${formatDueBadge(b.dateStr, todayStr, tomorrowStr)})`;
+                ? `â³ TOMORROW (${formatDueBadge(b.dateStr, todayStr, tomorrowStr)})`
+                : `â³ IN ${b.daysAway} DAYS (${formatDueBadge(b.dateStr, todayStr, tomorrowStr)})`;
 
               return (
                 <div
@@ -1807,7 +1807,7 @@ function LifeHQPage() {
                     className="rounded border border-zinc-700 bg-zinc-900/80 px-2.5 py-1 text-xs font-semibold text-zinc-200 hover:bg-red-950/70 hover:border-red-500 hover:text-red-200"
                     title="Dismiss and delete this banner"
                   >
-                    ✕ Dismiss Banner
+                    âœ• Dismiss Banner
                   </button>
                 </div>
               );
@@ -1832,7 +1832,7 @@ function LifeHQPage() {
                     : 'bg-emerald-500/20 border border-emerald-500/40 text-emerald-300'
                 }`}
               >
-                {noZoneInfo.isBlockingNow ? '🚫 NOZONE ACTIVE' : '✅ NOZONE CLEARED'}
+                {noZoneInfo.isBlockingNow ? 'ðŸš« NOZONE ACTIVE' : 'âœ… NOZONE CLEARED'}
               </span>
               <span className="text-base sm:text-lg font-extrabold tracking-wide text-white">
                 {noZoneInfo.label}
@@ -1840,8 +1840,8 @@ function LifeHQPage() {
             </div>
             <span className="text-xs font-semibold uppercase tracking-wider opacity-90">
               {noZoneInfo.isBlockingNow
-                ? '🔒 Restriction Window In Effect — Hold The Line'
-                : '🔓 Outside Restricted Hours'}
+                ? 'ðŸ”’ Restriction Window In Effect â€” Hold The Line'
+                : 'ðŸ”“ Outside Restricted Hours'}
             </span>
           </div>
         )}
@@ -1850,16 +1850,16 @@ function LifeHQPage() {
           <div>
             <div className="flex items-center gap-2.5">
               <h1 className="text-3xl font-bold tracking-tight text-emerald-400">
-                {isChristmasSeason ? '🎄 Rich’s Life HQ 🎅' : 'Rich’s Life HQ'}
+                {isChristmasSeason ? 'ðŸŽ„ Richâ€™s Life HQ ðŸŽ…' : 'Richâ€™s Life HQ'}
               </h1>
               {isChristmasSeason && (
                 <span className="rounded-full border border-red-500/60 bg-red-950/70 px-2.5 py-0.5 text-[11px] font-bold text-red-200">
-                  ❄️ Holiday Mode
+                  â„ï¸ Holiday Mode
                 </span>
               )}
             </div>
             <p className="mt-1 text-sm italic text-emerald-500/80">
-              “{dailyQuote}”
+              â€œ{dailyQuote}â€
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -1873,7 +1873,7 @@ function LifeHQPage() {
               }`}
               title="Schedule a top banner with a 3-day countdown for a big event"
             >
-              🎯 {showBannerCreator ? 'Close Banners' : '+ Add Banner'}
+              ðŸŽ¯ {showBannerCreator ? 'Close Banners' : '+ Add Banner'}
               {customBanners.length > 0 ? ` (${customBanners.length})` : ''}
             </button>
             <button
@@ -1886,7 +1886,7 @@ function LifeHQPage() {
               }`}
               title="Enable browser push notifications for upcoming scheduled tasks"
             >
-              {notifPermission === 'granted' ? '🔔 Alerts Active' : '🔔 Enable Push Alerts'}
+              {notifPermission === 'granted' ? 'ðŸ”” Alerts Active' : 'ðŸ”” Enable Push Alerts'}
             </button>
             <a
               href={buildGmailInboxUrl()}
@@ -1895,7 +1895,7 @@ function LifeHQPage() {
               className="rounded-md border border-emerald-500/60 bg-emerald-950/50 px-3 py-1.5 text-xs sm:text-sm font-semibold text-emerald-300 transition hover:bg-emerald-500 hover:text-black"
               title={`Open Gmail Inbox (${GMAIL_USER})`}
             >
-              📥 Gmail Inbox
+              ðŸ“¥ Gmail Inbox
             </a>
             <a
               href={buildGmailComposeUrl()}
@@ -1904,7 +1904,7 @@ function LifeHQPage() {
               className="rounded-md border border-emerald-500/60 bg-emerald-950/50 px-3 py-1.5 text-xs sm:text-sm font-semibold text-emerald-300 transition hover:bg-emerald-500 hover:text-black"
               title={`Compose a new email in Gmail (${GMAIL_USER})`}
             >
-              ✉️ Compose Email
+              âœ‰ï¸ Compose Email
             </a>
             <a
               href={buildGoogleCalendarHomeUrl()}
@@ -1913,7 +1913,7 @@ function LifeHQPage() {
               className="rounded-md border border-sky-500/60 bg-sky-950/50 px-3 py-1.5 text-xs sm:text-sm font-semibold text-sky-300 transition hover:bg-sky-500 hover:text-black"
               title={`Open Google Calendar (${GMAIL_USER})`}
             >
-              📆 Open GCal
+              ðŸ“† Open GCal
             </a>
             <a
               href="https://gemini.google.com/app"
@@ -1922,7 +1922,7 @@ function LifeHQPage() {
               className="rounded-md border border-purple-500/60 bg-purple-950/50 px-3 py-1.5 text-xs sm:text-sm font-semibold text-purple-300 transition hover:bg-purple-500 hover:text-black"
               title="Open Google Gemini"
             >
-              ✨ Gemini
+              âœ¨ Gemini
             </a>
             <button
               type="button"
@@ -1950,7 +1950,7 @@ function LifeHQPage() {
                   : 'border border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
               }`}
             >
-              📅 Calendar
+              ðŸ“… Calendar
             </button>
             <button
               type="button"
@@ -1975,7 +1975,7 @@ function LifeHQPage() {
             <div className="mb-3 flex items-center justify-between">
               <div>
                 <h2 className="text-sm font-bold uppercase tracking-wider text-sky-300">
-                  🎯 Custom Event Banner Scheduler (3-Day Automatic Countdown)
+                  ðŸŽ¯ Custom Event Banner Scheduler (3-Day Automatic Countdown)
                 </h2>
                 <p className="text-xs text-zinc-400">
                   Schedule a headline banner for any future date. It will automatically start counting down across the top of Life HQ 3 days before the event!
@@ -1995,7 +1995,7 @@ function LifeHQPage() {
                 required
               />
               <div className="flex items-center gap-2 rounded-md border border-zinc-800 bg-zinc-900 px-3 py-2 sm:col-span-3">
-                <span className="text-xs text-sky-300 shrink-0">📅 Date:</span>
+                <span className="text-xs text-sky-300 shrink-0">ðŸ“… Date:</span>
                 <input
                   type="date"
                   className="w-full bg-transparent text-sm text-white outline-none"
@@ -2050,7 +2050,7 @@ function LifeHQPage() {
                           onClick={() => handleDeleteBanner(b.id)}
                           className="ml-2 rounded px-2 py-0.5 text-zinc-400 hover:bg-red-950/60 hover:text-red-300"
                         >
-                          ✕
+                          âœ•
                         </button>
                       </div>
                     );
@@ -2084,7 +2084,7 @@ function LifeHQPage() {
                       )}
                       <div className="mt-1 flex flex-wrap gap-2 text-xs text-zinc-500">
                         <span>{item.actualCategory || 'Personal'}</span>
-                        <span>•</span>
+                        <span>â€¢</span>
                         <span>Completed: {formatDateTime(item.completed_at)}</span>
                       </div>
                     </div>
@@ -2155,7 +2155,7 @@ function LifeHQPage() {
                       onClick={goToPrevPeriod}
                       className="rounded border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-200 hover:bg-zinc-800"
                     >
-                      ← Prev
+                      â† Prev
                     </button>
                     <button
                       type="button"
@@ -2169,7 +2169,7 @@ function LifeHQPage() {
                       onClick={goToNextPeriod}
                       className="rounded border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-200 hover:bg-zinc-800"
                     >
-                      Next →
+                      Next â†’
                     </button>
                   </div>
                 </div>
@@ -2248,7 +2248,7 @@ function LifeHQPage() {
                               className="truncate rounded border border-sky-400 bg-sky-950/90 px-1 py-0.5 text-[10px] font-extrabold text-sky-200"
                               title={`BANNER: ${b.text}`}
                             >
-                              🎯 {b.text}
+                              ðŸŽ¯ {b.text}
                             </div>
                           ))}
                           {cellItems.slice(0, calendarSubMode === 'week' ? 8 : 3).map((it) => {
@@ -2312,20 +2312,20 @@ function LifeHQPage() {
                         key={b.id}
                         className="flex items-center justify-between rounded-lg border border-sky-400 bg-sky-950/60 px-3 py-2 text-xs text-sky-100"
                       >
-                        <span className="font-bold">🎯 {b.text}</span>
+                        <span className="font-bold">ðŸŽ¯ {b.text}</span>
                         <button
                           type="button"
                           onClick={() => handleDeleteBanner(b.id)}
                           className="ml-2 text-sky-300 hover:text-red-300"
                         >
-                          ✕
+                          âœ•
                         </button>
                       </div>
                     ))}
                   </div>
                 )}
 
-                {/* Selected Date Entries List — Expanded height so 5 entries fit cleanly */}
+                {/* Selected Date Entries List â€” Expanded height so 5 entries fit cleanly */}
                 <div className="mb-4 space-y-2 max-h-[480px] overflow-y-auto pr-1">
                   {selectedDayItems.length === 0 ? (
                     <p className="text-xs text-zinc-500 py-4 text-center border border-dashed border-zinc-800 rounded-lg">
@@ -2379,11 +2379,11 @@ function LifeHQPage() {
                                 </div>
                                 <p className="mt-0.5 text-xs text-emerald-400">
                                   {item.dueTime
-                                    ? `⏰ ${formatDueBadge(item.fullDueDateTime, todayStr, tomorrowStr)}`
-                                    : '📅 All Day'}
+                                    ? `â° ${formatDueBadge(item.fullDueDateTime, todayStr, tomorrowStr)}`
+                                    : 'ðŸ“… All Day'}
                                   {item.dueTime && item.alertMins !== 'none' && (
                                     <span className="ml-1.5 text-amber-300">
-                                      • 🔔 {formatAlertLabel(item.alertMins)}
+                                      â€¢ ðŸ”” {formatAlertLabel(item.alertMins)}
                                     </span>
                                   )}
                                 </p>
@@ -2399,7 +2399,7 @@ function LifeHQPage() {
                                     className="rounded border border-amber-600/80 bg-amber-950/60 px-2 py-0.5 text-[10px] font-semibold text-amber-200 hover:bg-amber-800/60"
                                     title="Snooze entry (+1h, +3h, Tomorrow, or To Limbo)"
                                   >
-                                    💤 Snooze
+                                    ðŸ’¤ Snooze
                                   </button>
                                   <a
                                     href={buildGoogleCalendarEventUrl(item, todayStr)}
@@ -2415,7 +2415,7 @@ function LifeHQPage() {
                                     rel="noopener noreferrer"
                                     className="rounded border border-emerald-800 bg-emerald-950/50 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 hover:bg-emerald-800/60"
                                   >
-                                    ✉️ Email
+                                    âœ‰ï¸ Email
                                   </a>
                                   <button
                                     onClick={() => deleteItem(item.id)}
@@ -2428,7 +2428,7 @@ function LifeHQPage() {
                                 {/* Snooze Options Dropdown */}
                                 {snoozingId === item.id && (
                                   <div className="mt-2 flex flex-wrap items-center gap-1 rounded border border-amber-500/60 bg-amber-950/80 p-2 text-[11px]">
-                                    <span className="font-bold text-amber-300 w-full mb-1">💤 Snooze Until:</span>
+                                    <span className="font-bold text-amber-300 w-full mb-1">ðŸ’¤ Snooze Until:</span>
                                     <button
                                       type="button"
                                       onClick={() => snoozeItem(item, '1h')}
@@ -2462,7 +2462,7 @@ function LifeHQPage() {
                                       onClick={() => setSnoozingId(null)}
                                       className="ml-auto text-zinc-400 hover:text-white px-1"
                                     >
-                                      ✕
+                                      âœ•
                                     </button>
                                   </div>
                                 )}
@@ -2514,7 +2514,7 @@ function LifeHQPage() {
                   <div className="grid grid-cols-1 gap-2">
                     <div className="flex items-center justify-between gap-1.5 rounded-md border border-emerald-800/70 bg-zinc-900 px-2.5 py-1.5">
                       <span className="text-[10px] font-semibold text-emerald-400 shrink-0">
-                        ⏰ Time:
+                        â° Time:
                       </span>
                       <button
                         type="button"
@@ -2613,16 +2613,16 @@ function LifeHQPage() {
                 </div>
               </section>
 
-              {/* Collapsible Add Task Bar — Defaults to Hidden (showEntryForm === false) */}
+              {/* Collapsible Add Task Bar â€” Defaults to Hidden (showEntryForm === false) */}
               <section className="rounded-xl border border-emerald-950 bg-zinc-950/85 backdrop-blur-sm">
                 <div className="flex items-center justify-between px-4 py-3">
                   <div className="flex items-center gap-2">
                     <h2 className="text-sm font-semibold text-emerald-400">
-                      ➕ Add New Entry
+                      âž• Add New Entry
                     </h2>
                     {!showEntryForm && (
                       <span className="text-xs text-zinc-500">
-                        (Hidden — click Show to add an entry)
+                        (Hidden â€” click Show to add an entry)
                       </span>
                     )}
                   </div>
@@ -2696,7 +2696,7 @@ function LifeHQPage() {
                       {/* Scheduled Time Box with 1-Click ALL DAY Toggle */}
                       <div className="flex items-center justify-between gap-1.5 rounded-md border border-emerald-800/80 bg-zinc-900/90 px-2.5 py-1.5 sm:col-span-4">
                         <span className="text-xs font-semibold text-emerald-400 shrink-0">
-                          ⏰ Time:
+                          â° Time:
                         </span>
                         <button
                           type="button"
@@ -3110,7 +3110,7 @@ function LifeHQPage() {
 
                                     {isOverdue && (
                                       <span className="animate-pulse rounded-md border border-red-500 bg-red-600/90 px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-wide text-white shadow-[0_0_12px_rgba(239,68,68,0.6)]">
-                                        ⚠️ OVERDUE; YOU ARE SLACKING
+                                        âš ï¸ OVERDUE; YOU ARE SLACKING
                                       </span>
                                     )}
                                   </div>
@@ -3142,25 +3142,25 @@ function LifeHQPage() {
                                       }`}
                                     >
                                       {item.dueTime
-                                        ? `⏰ Scheduled: ${formatDueBadge(
+                                        ? `â° Scheduled: ${formatDueBadge(
                                             item.fullDueDateTime,
                                             todayStr,
                                             tomorrowStr
                                           )}`
-                                        : `📅 ${formatDueBadge(
+                                        : `ðŸ“… ${formatDueBadge(
                                             item.fullDueDateTime,
                                             todayStr,
                                             tomorrowStr
-                                          )} • All Day`}
+                                          )} â€¢ All Day`}
                                     </span>
                                     {item.dueTime && item.alertMins !== 'none' && (
                                       <span className="rounded border border-amber-700/80 bg-amber-950/60 px-2 py-0.5 text-xs font-semibold text-amber-300">
-                                        🔔 {formatAlertLabel(item.alertMins)}
+                                        ðŸ”” {formatAlertLabel(item.alertMins)}
                                       </span>
                                     )}
                                     {item.recurrenceType !== 'none' && (
                                       <span className="rounded border border-purple-800/80 bg-purple-950/60 px-2 py-0.5 text-xs text-purple-300">
-                                        ↻ {formatRecurrenceLabel(item.recurrenceType, item.recurrenceDays)}
+                                        â†» {formatRecurrenceLabel(item.recurrenceType, item.recurrenceDays)}
                                       </span>
                                     )}
                                   </div>
@@ -3174,7 +3174,7 @@ function LifeHQPage() {
                                   className="rounded border border-amber-600/80 bg-amber-950/50 px-2.5 py-1 text-xs font-semibold text-amber-200 hover:bg-amber-800/60 hover:text-white"
                                   title="Snooze entry (+1h, +3h, Tomorrow, or To Limbo)"
                                 >
-                                  💤 Snooze
+                                  ðŸ’¤ Snooze
                                 </button>
                                 <a
                                   href={buildGoogleCalendarEventUrl(item, todayStr)}
@@ -3192,7 +3192,7 @@ function LifeHQPage() {
                                   className="rounded border border-emerald-900/80 bg-emerald-950/40 px-2.5 py-1 text-xs text-emerald-300 hover:bg-emerald-800/50 hover:text-white"
                                   title={`Email this entry in Gmail (${GMAIL_USER})`}
                                 >
-                                  ✉️ Email
+                                  âœ‰ï¸ Email
                                 </a>
                                 <button
                                   onClick={() => startEdit(item)}
@@ -3214,7 +3214,7 @@ function LifeHQPage() {
                           {snoozingId === item.id && (
                             <div className="mt-3 flex flex-wrap items-center gap-1.5 rounded-lg border border-amber-500/60 bg-amber-950/90 p-2.5 text-xs">
                               <span className="font-bold text-amber-300 w-full mb-1">
-                                💤 Snooze “{item.cleanTitle}” Until:
+                                ðŸ’¤ Snooze â€œ{item.cleanTitle}â€ Until:
                               </span>
                               <button
                                 type="button"
@@ -3260,7 +3260,7 @@ function LifeHQPage() {
                 )}
               </section>
 
-              {/* COMPLETED TODAY SECTION — Defaults to Hidden (showCompletedSection === false) */}
+              {/* COMPLETED TODAY SECTION â€” Defaults to Hidden (showCompletedSection === false) */}
               <section className="rounded-xl border border-purple-900/70 bg-purple-950/15 backdrop-blur-sm">
                 <div className="flex items-center justify-between px-4 py-3">
                   <div className="flex items-center gap-2">
@@ -3326,12 +3326,12 @@ function LifeHQPage() {
 
             {/* Right Side Column: LIMBO HOLDING ROOM + CUSTOM LISTS (Both Default to Hidden) */}
             <div className="space-y-6">
-              {/* ⏸️ LIMBO / READY TO RESCHEDULE HOLDING BAY — Defaults to Hidden (showLimboSection === false) */}
+              {/* â¸ï¸ LIMBO / READY TO RESCHEDULE HOLDING BAY â€” Defaults to Hidden (showLimboSection === false) */}
               <section className="rounded-xl border border-purple-800/80 bg-zinc-950/90 backdrop-blur-sm p-5 shadow-[0_0_25px_rgba(168,85,247,0.08)]">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <h2 className="text-base font-bold text-purple-300">
-                      ⏸️ Limbo (Ready to Reschedule)
+                      â¸ï¸ Limbo (Ready to Reschedule)
                     </h2>
                     <span className="rounded-full border border-purple-700 bg-purple-950/80 px-2 py-0.5 text-[11px] font-bold text-purple-200">
                       {limboItems.length}
@@ -3345,7 +3345,7 @@ function LifeHQPage() {
                         className="rounded border border-emerald-600/80 bg-emerald-950/60 px-2 py-1 text-[11px] font-bold text-emerald-300 hover:bg-emerald-800/60"
                         title="Reschedule all Limbo items to a new date at once"
                       >
-                        📅 Reschedule All
+                        ðŸ“… Reschedule All
                       </button>
                     )}
                     <button
@@ -3368,7 +3368,7 @@ function LifeHQPage() {
                     {showBulkReschedule && limboItems.length > 0 && (
                       <div className="mb-3 space-y-2 rounded-lg border border-emerald-500/80 bg-emerald-950/30 p-3">
                         <p className="text-xs font-bold text-emerald-300">
-                          📅 Move All {limboItems.length} Limbo Entries To:
+                          ðŸ“… Move All {limboItems.length} Limbo Entries To:
                         </p>
                         <div className="flex items-center gap-2">
                           <input
@@ -3390,7 +3390,7 @@ function LifeHQPage() {
                             onClick={() => setShowBulkReschedule(false)}
                             className="rounded bg-zinc-800 px-2.5 py-1.5 text-xs text-zinc-300 hover:bg-zinc-700"
                           >
-                            ✕
+                            âœ•
                           </button>
                         </div>
                       </div>
@@ -3398,7 +3398,7 @@ function LifeHQPage() {
 
                     {limboItems.length === 0 ? (
                       <div className="rounded-lg border border-dashed border-zinc-800 p-4 text-center text-xs text-zinc-500">
-                        No entries in Limbo right now. Click <span className="text-amber-300 font-semibold">💤 Snooze → To Limbo</span> on any open entry when plans change!
+                        No entries in Limbo right now. Click <span className="text-amber-300 font-semibold">ðŸ’¤ Snooze â†’ To Limbo</span> on any open entry when plans change!
                       </div>
                     ) : (
                       <div className="space-y-2.5 max-h-96 overflow-y-auto pr-1">
@@ -3434,7 +3434,7 @@ function LifeHQPage() {
                             {reschedulingId === item.id ? (
                               <div className="mt-3 space-y-2 rounded-md border border-emerald-700/80 bg-zinc-900/95 p-2.5">
                                 <p className="text-[11px] font-bold text-emerald-400">
-                                  📅 Pick New Date & Time:
+                                  ðŸ“… Pick New Date & Time:
                                 </p>
                                 <input
                                   type="date"
@@ -3492,7 +3492,7 @@ function LifeHQPage() {
                                   onClick={() => openReschedulePicker(item)}
                                   className="rounded bg-emerald-500 px-2.5 py-1 text-xs font-bold text-black hover:bg-emerald-400"
                                 >
-                                  📅 Reschedule
+                                  ðŸ“… Reschedule
                                 </button>
                                 <button
                                   type="button"
@@ -3500,14 +3500,14 @@ function LifeHQPage() {
                                   className="rounded border border-amber-700/80 bg-amber-950/50 px-2 py-1 text-xs font-semibold text-amber-200 hover:bg-amber-900/60"
                                   title="Push straight to Tomorrow"
                                 >
-                                  💤 Tomorrow
+                                  ðŸ’¤ Tomorrow
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => toggleCompleted(item)}
                                   className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-xs text-zinc-300 hover:bg-zinc-800"
                                 >
-                                  ✓ Mark Done
+                                  âœ“ Mark Done
                                 </button>
                                 <button
                                   type="button"
@@ -3526,7 +3526,7 @@ function LifeHQPage() {
                 )}
               </section>
 
-              {/* CUSTOM LISTS SECTION — Defaults to Hidden (showCustomListsSection === false) */}
+              {/* CUSTOM LISTS SECTION â€” Defaults to Hidden (showCustomListsSection === false) */}
               <section className="rounded-xl border border-emerald-950 bg-zinc-950/85 backdrop-blur-sm p-5 sticky top-6">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -3542,7 +3542,7 @@ function LifeHQPage() {
                         onClick={() => setActiveListId(null)}
                         className="text-xs text-emerald-500 hover:underline"
                       >
-                        ← Back to Folders
+                        â† Back to Folders
                       </button>
                     )}
                     <button
@@ -3586,7 +3586,7 @@ function LifeHQPage() {
                         >
                           {availableListGroups.map((grp) => (
                             <option key={grp} value={grp}>
-                              📁 {grp}
+                              ðŸ“ {grp}
                             </option>
                           ))}
                           <option value="__custom__">+ New Folder/Group...</option>
@@ -3665,7 +3665,7 @@ function LifeHQPage() {
                                     className="flex w-full items-center justify-between bg-zinc-900/90 px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-emerald-400 hover:bg-zinc-800/80"
                                   >
                                     <span className="flex items-center gap-1.5">
-                                      <span>{isExpanded ? '📂' : '📁'}</span>
+                                      <span>{isExpanded ? 'ðŸ“‚' : 'ðŸ“'}</span>
                                       <span>{groupName}</span>
                                     </span>
                                     <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-400">
@@ -3689,8 +3689,8 @@ function LifeHQPage() {
                                               </p>
                                               <span className="mt-0.5 inline-block text-[10px] text-purple-300">
                                                 {list.listType === 'recurring'
-                                                  ? '↻ Recurring List'
-                                                  : '• One-Time List'}
+                                                  ? 'â†» Recurring List'
+                                                  : 'â€¢ One-Time List'}
                                               </span>
                                             </div>
                                             <span className="rounded bg-zinc-800 px-2 py-0.5 text-xs text-zinc-400">
@@ -3720,7 +3720,7 @@ function LifeHQPage() {
                                 className="rounded border border-emerald-800 bg-emerald-950/50 px-2 py-1 text-xs text-emerald-300 hover:bg-emerald-900/60"
                                 title={`Email this checklist via Gmail (${GMAIL_USER})`}
                               >
-                                ✉️ Email List
+                                âœ‰ï¸ Email List
                               </a>
                               <button
                                 onClick={() => handleResetListChecks(activeList.id)}
@@ -3750,7 +3750,7 @@ function LifeHQPage() {
                             >
                               {availableListGroups.map((grp) => (
                                 <option key={grp} value={grp}>
-                                  📁 {grp}
+                                  ðŸ“ {grp}
                                 </option>
                               ))}
                             </select>
@@ -3764,8 +3764,8 @@ function LifeHQPage() {
                               }
                               className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[11px] text-purple-300 outline-none"
                             >
-                              <option value="one-time">• One-Time</option>
-                              <option value="recurring">↻ Recurring</option>
+                              <option value="one-time">â€¢ One-Time</option>
+                              <option value="recurring">â†» Recurring</option>
                             </select>
                           </div>
                         </div>
@@ -3798,7 +3798,7 @@ function LifeHQPage() {
                                   onClick={() => handleRemoveListItem(activeList.id, idx)}
                                   className="ml-2 text-xs text-zinc-600 hover:text-red-400"
                                 >
-                                  ✕
+                                  âœ•
                                 </button>
                               </div>
                             ))
@@ -3886,27 +3886,27 @@ function PriorityBadge({ priority = JUST_DO_IT_PRIORITY }) {
   if (priority === URGENT_PRIORITY) {
     return (
       <span className="animate-pulse rounded border border-orange-500 bg-orange-600/90 px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-wide text-white shadow-[0_0_10px_rgba(249,115,22,0.5)]">
-        🔥 {URGENT_PRIORITY}
+        ðŸ”¥ {URGENT_PRIORITY}
       </span>
     );
   }
   if (priority === JOB_PRIORITY) {
     return (
       <span className="rounded border border-emerald-400 bg-emerald-500/20 px-2 py-0.5 text-[11px] font-black uppercase tracking-wider text-emerald-300 shadow-[0_0_10px_rgba(16,185,129,0.35)]">
-        💵 {JOB_PRIORITY}
+        ðŸ’µ {JOB_PRIORITY}
       </span>
     );
   }
   if (priority === EASY_WIN_PRIORITY) {
     return (
       <span className="rounded border border-sky-500/80 bg-sky-950/60 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-sky-300">
-        ⚡ {EASY_WIN_PRIORITY}
+        âš¡ {EASY_WIN_PRIORITY}
       </span>
     );
   }
   return (
     <span className="rounded border border-yellow-500/80 bg-yellow-950/60 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-yellow-300">
-      🚀 {JUST_DO_IT_PRIORITY}
+      ðŸš€ {JUST_DO_IT_PRIORITY}
     </span>
   );
 }
@@ -3954,14 +3954,14 @@ function ProgressRing({ percent = 0, done = 0, total = 0 }) {
 
 function parseTitleAndDetails(rawTitle) {
   if (!rawTitle) return { title: '', details: '' };
-  const parts = rawTitle.split(' — ');
+  const parts = rawTitle.split(' â€” ');
   if (parts.length > 1 && parts[1].trim().length > 12) {
     return {
       title: parts[0].trim(),
-      details: parts.slice(1).join(' — ').trim(),
+      details: parts.slice(1).join(' â€” ').trim(),
     };
   }
-  return { title: rawTitle.replace(' — ', ' - ').trim(), details: '' };
+  return { title: rawTitle.replace(' â€” ', ' - ').trim(), details: '' };
 }
 
 function encodeCategoryMeta(
@@ -4054,7 +4054,7 @@ function formatAlertLabel(alertMins) {
 
 function formatRecurrenceLabel(type, days) {
   if (type === 'daily') return 'Daily';
-  if (type === 'weekdays') return 'Mon–Fri';
+  if (type === 'weekdays') return 'Monâ€“Fri';
   if (type === 'weekly') return 'Weekly';
   if (type === 'monthly') return 'Monthly';
   if (type === 'custom') return `Every ${days || 3}d`;
@@ -4096,7 +4096,7 @@ function formatDueBadge(dueStr, todayStr, tomorrowStr) {
   const ampm = hh >= 12 ? 'PM' : 'AM';
   hh = hh % 12 || 12;
 
-  return `${dateLabel} • ${hh}:${minStr} ${ampm}`;
+  return `${dateLabel} â€¢ ${hh}:${minStr} ${ampm}`;
 }
 
 function calculateNextDueDateOnly(currentDueStr, type, customDays) {
@@ -4113,7 +4113,7 @@ function calculateNextDueDateOnly(currentDueStr, type, customDays) {
     } else if (dayOfWeek === 6) {
       dt.setDate(dt.getDate() + 2); // Saturday -> Monday
     } else {
-      dt.setDate(dt.getDate() + 1); // Sun–Thu -> Next weekday
+      dt.setDate(dt.getDate() + 1); // Sunâ€“Thu -> Next weekday
     }
   } else if (type === 'weekly') {
     dt.setDate(dt.getDate() + 7);
@@ -4141,7 +4141,7 @@ function addDays(date, days) {
 }
 
 function formatDateTime(iso) {
-  if (!iso) return '—';
+  if (!iso) return 'â€”';
   const d = new Date(iso);
   return d.toLocaleString('en-US', {
     month: 'short',
