@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
@@ -1909,6 +1909,13 @@ function LifeHQPage() {
               📆 Open GCal
             </a>
             <a
+              href="/drone"
+              className="rounded-md border border-amber-500/60 bg-amber-950/50 px-3 py-1.5 text-xs sm:text-sm font-semibold text-amber-300 transition hover:bg-amber-500 hover:text-black"
+              title="Open Part 107 Drone Shoot Command & VIA Route Tracker"
+            >
+              🚁 Drone Deck
+            </a>
+            <a
               href="https://gemini.google.com/app"
               target="_blank"
               rel="noopener noreferrer"
@@ -2857,7 +2864,7 @@ function LifeHQPage() {
                       className="rounded-md border border-purple-500/80 bg-purple-950/70 px-3 py-1 text-xs font-bold text-purple-200 shadow-[0_0_12px_rgba(168,85,247,0.25)] transition hover:bg-purple-600 hover:text-white disabled:opacity-50"
                       title="Family/Emergency Override: Sweep all of today's open entries into Limbo at once"
                     >
-                      ⏸️ Move All Today to Limbo ({dueTodayItems.length})
+                      ⏸️ NOVEMBER
                     </button>
                   )}
                 </div>
