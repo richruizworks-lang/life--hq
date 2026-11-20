@@ -117,6 +117,19 @@ const ALERT_OPTIONS = [
   { value: '60', label: '\u{1F514} 1h Before' },
 ];
 
+function getWeatherMeta(code) {
+  if (code === 0) return { icon: '\u2600\uFE0F', label: 'Clear' };
+  if (code <= 2) return { icon: '\u26C5', label: 'Partly Cloudy' };
+  if (code === 3) return { icon: '\u2601\uFE0F', label: 'Overcast' };
+  if (code === 45 || code === 48) return { icon: '\u{1F32B}\uFE0F', label: 'Fog' };
+  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) {
+    return { icon: '\u{1F327}\uFE0F', label: 'Rain' };
+  }
+  if (code >= 71 && code <= 77) return { icon: '\u2744\uFE0F', label: 'Snow' };
+  if (code >= 95) return { icon: '\u26C8\uFE0F', label: 'Storms' };
+  return { icon: '\u{1F324}\uFE0F', label: 'Fair' };
+}
+
 function playAlertChime() {
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -213,6 +226,13 @@ function LifeHQPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+
+  // 5-Day Weather Forecast State (San Antonio, TX)
+  const [forecast, setForecast] = useState([]);
+  const [weatherLoading, setWeatherLoading] = useState(true);
+
+  // Customizable Email Reminder Modal State
+  const [emailModal, setEmailModal] = useState(null); // { to, subject, body } | null
 
   // Browser Push Notification Permission & Active Banner State
   const [notifPermission, setNotifPermission] = useState('default');
@@ -317,6 +337,41 @@ function LifeHQPage() {
   useEffect(() => {
     collapseAllMenus();
   }, [activeTab, viewMode, calendarSubMode, categoryFilter]);
+
+  // Fetch Live 5-Day Weather Forecast (San Antonio, TX via Open-Meteo)
+  useEffect(() => {
+    let active = true;
+    async function loadWeather() {
+      try {
+        setWeatherLoading(true);
+        const res = await fetch(
+          'https://api.open-meteo.com/v1/forecast?latitude=29.4241&longitude=-98.4936&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&temperature_unit=fahrenheit&timezone=America%2FChicago&forecast_days=5'
+        );
+        if (!res.ok) throw new Error('Weather fetch failed');
+        const json = await res.json();
+        if (active && json && json.daily && Array.isArray(json.daily.time)) {
+          const days = json.daily.time.map((dateStr, idx) => ({
+            dateStr,
+            code: json.daily.weather_code[idx],
+            high: Math.round(json.daily.temperature_2m_max[idx]),
+            low: Math.round(json.daily.temperature_2m_min[idx]),
+            rain: json.daily.precipitation_probability_max
+              ? json.daily.precipitation_probability_max[idx]
+              : 0,
+          }));
+          setForecast(days);
+        }
+      } catch {
+        // Silently degrade if offline
+      } finally {
+        if (active) setWeatherLoading(false);
+      }
+    }
+    loadWeather();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Initialize Local Dates, Strict Sunday-Saturday Boundaries, Notification Permission, and Live Clock
   useEffect(() => {
@@ -978,6 +1033,36 @@ function LifeHQPage() {
     return 'Medium';
   }
 
+  // --- CLEAN CUSTOMIZABLE EMAIL COMPOSER ---
+  function openEmailCustomizer(item) {
+    const dueText = formatDueBadge(item.fullDueDateTime, todayStr, tomorrowStr);
+    const whenLine = item.isAllDay ? `${dueText} (All Day)` : dueText;
+    const bodyLines = [
+      'Hi,',
+      '',
+      `Just a quick reminder about: ${item.cleanTitle}`,
+      `When: ${whenLine}`,
+    ];
+    if (item.details) {
+      bodyLines.push('', item.details);
+    }
+    bodyLines.push('', 'Thanks,', 'Rich');
+
+    setEmailModal({
+      to: '',
+      subject: `Reminder: ${item.cleanTitle}`,
+      body: bodyLines.join('\n'),
+    });
+  }
+
+  function sendCustomEmail(e) {
+    if (e) e.preventDefault();
+    if (!emailModal) return;
+    const url = buildGmailComposeUrl(emailModal.subject, emailModal.body, emailModal.to);
+    window.open(url, '_blank', 'noopener,noreferrer');
+    setEmailModal(null);
+  }
+
   // --- SNOOZE FUNCTIONS ---
   async function snoozeItem(item, snoozeType) {
     try {
@@ -1613,36 +1698,13 @@ function LifeHQPage() {
     }));
   }
 
-  function getTaskEmailUrl(item) {
-    const typeLabel = (item.entryTypeTag || 'task').toUpperCase();
-    const subject = `[Life HQ ${typeLabel}] ${item.cleanTitle}`;
-    const dueText = formatDueBadge(item.fullDueDateTime, todayStr, tomorrowStr);
-    const bodyLines = [
-      `${typeLabel}: ${item.cleanTitle}`,
-      `Category: ${item.actualCategory || 'Personal'}`,
-      `Priority: ${item.displayPriority || item.priority || JUST_DO_IT_PRIORITY}`,
-      `Scheduled: ${dueText}${item.isAllDay ? ' (All Day)' : ''}`,
-    ];
-    if (item.details) {
-      bodyLines.push('', 'Details / Notes:', item.details);
-    }
-    return buildGmailComposeUrl(subject, bodyLines.join('\n'));
-  }
-
   function getCustomListEmailUrl(list) {
-    const subject = `[Life HQ List] ${list.title} (${list.group || 'General'})`;
+    const subject = `${list.title}`;
     const itemLines =
       list.items.length > 0
         ? list.items.map((it) => `${it.checked ? '[x]' : '[ ]'} ${it.text}`)
         : ['(No items in this list yet)'];
-    const bodyLines = [
-      `${list.title.toUpperCase()}`,
-      `Folder: ${list.group || 'General'} \u2022 ${
-        list.listType === 'recurring' ? 'Recurring List' : 'One-Time List'
-      }`,
-      '',
-      ...itemLines,
-    ];
+    const bodyLines = [`${list.title}`, '', ...itemLines];
     return buildGmailComposeUrl(subject, bodyLines.join('\n'));
   }
 
@@ -1690,7 +1752,7 @@ function LifeHQPage() {
           : 'bg-black'
       }`}
     >
-      {/* CHRISTMAS SEASON ANIMATED SNOW & LIGHTS (Automatically active until 2026-12-26) */}
+      {/* CHRISTMAS SEASON ANIMATED SNOW & LIGHTS (Active until 2026-12-26) */}
       {isChristmasSeason && (
         <>
           <style>{`
@@ -1739,6 +1801,79 @@ function LifeHQPage() {
             ))}
           </div>
         </>
+      )}
+
+      {/* CUSTOMIZABLE EMAIL REMINDER MODAL */}
+      {emailModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-lg rounded-xl border border-emerald-700/80 bg-zinc-950 p-5 shadow-[0_0_40px_rgba(16,185,129,0.2)]">
+            <div className="mb-3 flex items-center justify-between border-b border-zinc-800 pb-3">
+              <h3 className="text-base font-bold text-emerald-400">
+                {'\u2709\uFE0F'} Customize Email Reminder
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEmailModal(null)}
+                className="rounded px-2 py-0.5 text-zinc-400 hover:bg-zinc-800 hover:text-white"
+              >
+                {'\u2715'}
+              </button>
+            </div>
+            <form onSubmit={sendCustomEmail} className="space-y-3">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-zinc-400">
+                  To (optional):
+                </label>
+                <input
+                  type="email"
+                  className="w-full rounded-md border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-white placeholder-zinc-500 outline-none focus:border-emerald-500"
+                  placeholder="recipient@example.com"
+                  value={emailModal.to}
+                  onChange={(e) => setEmailModal((m) => ({ ...m, to: e.target.value }))}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-zinc-400">
+                  Subject:
+                </label>
+                <input
+                  type="text"
+                  required
+                  className="w-full rounded-md border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500"
+                  value={emailModal.subject}
+                  onChange={(e) => setEmailModal((m) => ({ ...m, subject: e.target.value }))}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-zinc-400">
+                  Message:
+                </label>
+                <textarea
+                  rows={6}
+                  required
+                  className="w-full rounded-md border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500"
+                  value={emailModal.body}
+                  onChange={(e) => setEmailModal((m) => ({ ...m, body: e.target.value }))}
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEmailModal(null)}
+                  className="rounded-md border border-zinc-800 bg-zinc-900 px-4 py-2 text-xs font-semibold text-zinc-300 hover:bg-zinc-800"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-md bg-emerald-500 px-4 py-2 text-xs font-bold text-black transition hover:bg-emerald-400"
+                >
+                  {'\u2709\uFE0F'} Open in Gmail
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
 
       <div className="relative z-10 mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
@@ -1841,7 +1976,7 @@ function LifeHQPage() {
           </div>
         )}
 
-        <header className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+        <header className="mb-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
           <div>
             <div className="flex items-center gap-2.5">
               <h1 className="text-3xl font-bold tracking-tight text-emerald-400">
@@ -1977,7 +2112,7 @@ function LifeHQPage() {
 
         {/* EXPANDABLE EVENT BANNER MANAGER */}
         {showBannerCreator && (
-          <section className="mb-6 rounded-xl border border-sky-800/80 bg-sky-950/20 p-4">
+          <section className="mb-5 rounded-xl border border-sky-800/80 bg-sky-950/20 p-4">
             <div className="mb-3 flex items-center justify-between">
               <div>
                 <h2 className="text-sm font-bold uppercase tracking-wider text-sky-300">
@@ -2066,6 +2201,53 @@ function LifeHQPage() {
             )}
           </section>
         )}
+
+        {/* 5-DAY WEATHER FORECAST BAR (San Antonio, TX) */}
+        <section className="mb-5 rounded-xl border border-emerald-950/90 bg-zinc-950/85 px-4 py-3 backdrop-blur-sm">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-emerald-400">
+              {'\u{1F324}\uFE0F'} San Antonio 5-Day Forecast
+            </span>
+            {weatherLoading && (
+              <span className="text-[11px] text-zinc-500">Loading forecast...</span>
+            )}
+          </div>
+          {forecast.length > 0 ? (
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+              {forecast.map((day, idx) => {
+                const meta = getWeatherMeta(day.code);
+                const label = idx === 0 ? 'Today' : formatShortCalendarDate(day.dateStr);
+                return (
+                  <div
+                    key={day.dateStr}
+                    className={`flex items-center justify-between rounded-lg border px-3 py-2 ${
+                      idx === 0
+                        ? 'border-emerald-700/70 bg-emerald-950/30'
+                        : 'border-zinc-800/80 bg-zinc-900/50'
+                    }`}
+                  >
+                    <div>
+                      <p className="text-xs font-bold text-zinc-200">{label}</p>
+                      <p className="text-[11px] text-zinc-400">
+                        {meta.label}
+                        {day.rain > 0 ? ` \u2022 ${day.rain}%` : ''}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-lg leading-none">{meta.icon}</span>
+                      <p className="mt-0.5 text-xs font-bold text-white">
+                        {day.high}°{' '}
+                        <span className="font-normal text-zinc-400">/ {day.low}°</span>
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : !weatherLoading ? (
+            <p className="text-xs text-zinc-500">Weather forecast unavailable right now.</p>
+          ) : null}
+        </section>
 
         {viewMode === 'archive' ? (
           <section className="rounded-xl border border-purple-900/60 bg-purple-950/15 p-5">
@@ -2412,14 +2594,13 @@ function LifeHQPage() {
                                   >
                                     + GCal
                                   </a>
-                                  <a
-                                    href={getTaskEmailUrl(item)}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
+                                  <button
+                                    type="button"
+                                    onClick={() => openEmailCustomizer(item)}
                                     className="rounded border border-emerald-800 bg-emerald-950/50 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 hover:bg-emerald-800/60"
                                   >
                                     {'\u2709\uFE0F'} Email
-                                  </a>
+                                  </button>
                                   <button
                                     onClick={() => deleteItem(item.id)}
                                     className="rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[10px] text-red-400 hover:bg-red-950/50"
@@ -2597,7 +2778,7 @@ function LifeHQPage() {
         ) : (
           /* --- STANDARD DASHBOARD VIEW --- */
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-            {/* Left Main Column (Tasks) */}
+            {/* Left Main Column: Progress -> Add Entry -> Tabs -> Open Entries -> Completed -> Limbo */}
             <div className="lg:col-span-2 space-y-6">
               <section className="rounded-xl border border-emerald-950 bg-zinc-950/85 backdrop-blur-sm p-5 shadow-[0_0_25px_rgba(16,185,129,0.05)]">
                 <div className="flex items-center gap-5">
@@ -3186,15 +3367,14 @@ function LifeHQPage() {
                                 >
                                   + GCal
                                 </a>
-                                <a
-                                  href={getTaskEmailUrl(item)}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
+                                <button
+                                  type="button"
+                                  onClick={() => openEmailCustomizer(item)}
                                   className="rounded border border-emerald-900/80 bg-emerald-950/40 px-2.5 py-1 text-xs text-emerald-300 hover:bg-emerald-800/50 hover:text-white"
-                                  title={`Email this entry in Gmail (${GMAIL_USER})`}
+                                  title="Customize and send a clean email reminder"
                                 >
                                   {'\u2709\uFE0F'} Email
-                                </a>
+                                </button>
                                 <button
                                   onClick={() => startEdit(item)}
                                   className="rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-300 hover:bg-zinc-800"
@@ -3323,11 +3503,8 @@ function LifeHQPage() {
                   </div>
                 )}
               </section>
-            </div>
 
-            {/* Right Side Column: LIMBO HOLDING ROOM + CUSTOM LISTS (Both Default to Hidden) */}
-            <div className="space-y-6">
-              {/* LIMBO / READY TO RESCHEDULE HOLDING BAY */}
+              {/* LIMBO / READY TO RESCHEDULE HOLDING BAY (Moved Under Completed Today) */}
               <section className="rounded-xl border border-purple-800/80 bg-zinc-950/90 backdrop-blur-sm p-5 shadow-[0_0_25px_rgba(168,85,247,0.08)]">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
@@ -3529,8 +3706,10 @@ function LifeHQPage() {
                   </div>
                 )}
               </section>
+            </div>
 
-              {/* CUSTOM LISTS SECTION — Defaults to Hidden */}
+            {/* Right Side Column: CUSTOM LISTS AT THE VERY TOP */}
+            <div className="space-y-6">
               <section className="rounded-xl border border-emerald-950 bg-zinc-950/85 backdrop-blur-sm p-5 sticky top-6">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
