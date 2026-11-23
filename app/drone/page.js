@@ -2,6 +2,8 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
+const LEGACY_VIA_IDS = new Set(['via-100', 'via-505', 'via-44', 'via-79', 'via-64']);
+
 function deriveSmartLaancStatus(airspaceClass, ceilingFt) {
   const cls = String(airspaceClass || 'G').toUpperCase().trim();
   const ceil = Number(ceilingFt ?? 400);
@@ -87,24 +89,40 @@ function getWeatherIcon(code) {
   return '☀️';
 }
 
+function degreesToCompass(deg) {
+  if (deg === null || deg === undefined || Number.isNaN(Number(deg))) return '--';
+  const dirs = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+  return dirs[Math.round((Number(deg) % 360) / 22.5) % 16];
+}
+
+function formatLocalIsoTime(isoStr) {
+  if (!isoStr || typeof isoStr !== 'string' || !isoStr.includes('T')) return '--';
+  const timePart = isoStr.split('T')[1];
+  const [hStr, mStr] = timePart.split(':');
+  let h = parseInt(hStr, 10);
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  h = h % 12 || 12;
+  return `${h}:${mStr} ${ampm}`;
+}
+
 const STAMP_COLOR_STYLES = {
-  red: 'border-red-500/70 bg-red-950/70 text-red-200',
-  sky: 'border-sky-500/70 bg-sky-950/70 text-sky-200',
-  purple: 'border-purple-500/70 bg-purple-950/70 text-purple-200',
-  orange: 'border-orange-500/70 bg-orange-950/70 text-orange-200',
-  amber: 'border-amber-500/70 bg-amber-950/70 text-amber-200',
-  emerald: 'border-emerald-500/70 bg-emerald-950/70 text-emerald-200',
-  slate: 'border-slate-700 bg-slate-900 text-slate-400',
+  red: 'border-rose-400/30 bg-rose-500/15 text-rose-200',
+  sky: 'border-sky-400/30 bg-sky-500/15 text-sky-200',
+  purple: 'border-violet-400/30 bg-violet-500/15 text-violet-200',
+  orange: 'border-orange-400/30 bg-orange-500/15 text-orange-200',
+  amber: 'border-amber-400/30 bg-amber-500/15 text-amber-200',
+  emerald: 'border-emerald-400/30 bg-emerald-500/15 text-emerald-200',
+  slate: 'border-white/10 bg-white/5 text-slate-400',
 };
 
 const BASE_STAMP_PRESETS = [
-  { id: 'DRONE', label: '🚁 DRONE SHOOT REQ', style: STAMP_COLOR_STYLES.red },
-  { id: 'POV', label: '🎥 OSMO / GROUND REQ', style: STAMP_COLOR_STYLES.sky },
-  { id: 'COMBO', label: '🚁+🎥 DRONE + OSMO COMBO', style: STAMP_COLOR_STYLES.purple },
-  { id: 'PHOTO', label: '📸 DSLR / STILL PHOTO', style: STAMP_COLOR_STYLES.orange },
-  { id: 'ARCHIVE', label: '🗄️ CHECK ARCHIVE', style: STAMP_COLOR_STYLES.amber },
-  { id: 'SKIP', label: '⏭️ OK TO PASS / SKIP', style: STAMP_COLOR_STYLES.slate },
-  { id: 'NONE', label: 'NONE (No Stamp)', style: 'border-slate-800 bg-black text-slate-500' },
+  { id: 'DRONE', label: 'Drone Shoot Req', style: STAMP_COLOR_STYLES.red },
+  { id: 'POV', label: 'Osmo / Ground Req', style: STAMP_COLOR_STYLES.sky },
+  { id: 'COMBO', label: 'Drone + Osmo Combo', style: STAMP_COLOR_STYLES.purple },
+  { id: 'PHOTO', label: 'DSLR / Still Photo', style: STAMP_COLOR_STYLES.orange },
+  { id: 'ARCHIVE', label: 'Check Archive', style: STAMP_COLOR_STYLES.amber },
+  { id: 'SKIP', label: 'OK to Pass / Skip', style: STAMP_COLOR_STYLES.slate },
+  { id: 'NONE', label: 'None (No Stamp)', style: 'border-white/5 bg-white/5 text-slate-500' },
 ];
 
 const AXIS_COUNT_OPTIONS = [
@@ -141,144 +159,8 @@ function formatAxisDisplay(shot) {
   return `${prefix}: ${activeMoves.join(' + ')}`;
 }
 
-const DEFAULT_MISSIONS = [
-  {
-    id: 'via-100',
-    title: 'ROUTE 100 (Nurse)',
-    client_name: 'VIA Metropolitan Transit',
-    shoot_date: '',
-    location_address: 'Hildebrand Ave & Fredericksburg Rd, San Antonio, TX',
-    airspace_class: 'D',
-    grid_ceiling_ft: 400,
-    planned_altitude_ft: 400,
-    laanc_status: 'Pending Coord',
-    laanc_ref_code: '',
-    site_hazards: 'START ROUTE AT HUISACHE STATION. Urban power lines & bus transit corridor traffic.',
-    active_notams: 'Verify KSAT Class C / Downtown crane & hospital helipad NOTAMs prior to launch.',
-    controlling_airport: 'KSAT',
-    faa_region: 'ASW (Southwest)',
-    wind_mph: 8,
-    gust_mph: 12,
-    kp_index: 2,
-    notam_cleared: false,
-    is_archived: false,
-  },
-  {
-    id: 'via-505',
-    title: 'ROUTE 505 (Shopper/Kid)',
-    client_name: 'VIA Metropolitan Transit',
-    shoot_date: '',
-    location_address: '2431 Basse Rd, San Antonio, TX',
-    airspace_class: 'C',
-    grid_ceiling_ft: 300,
-    planned_altitude_ft: 300,
-    laanc_status: 'Pending Coord',
-    laanc_ref_code: '',
-    site_hazards: 'Proximity to SAT approach corridor; small taqueria target at 2431 Basse Rd.',
-    active_notams: 'KSAT Class C surface approach corridor active — check KSAT runway & UAS NOTAMs.',
-    controlling_airport: 'KSAT',
-    faa_region: 'ASW (Southwest)',
-    wind_mph: 9,
-    gust_mph: 14,
-    kp_index: 2,
-    notam_cleared: false,
-    is_archived: false,
-  },
-  {
-    id: 'via-44',
-    title: 'ROUTE 44 (Young Student)',
-    client_name: 'VIA Metropolitan Transit',
-    shoot_date: '',
-    location_address: '909 W. Houston St, San Antonio, TX',
-    airspace_class: 'D',
-    grid_ceiling_ft: 400,
-    planned_altitude_ft: 400,
-    laanc_status: 'Pending Coord',
-    laanc_ref_code: '',
-    site_hazards: 'Centro Plaza busy intersections, HEB SW Military traffic, Kelly Field boundary, TAMUSA campus.',
-    active_notams: 'Check KSSF (Stinson) & KSKF (Kelly Field / Lackland) active military & tower NOTAMs.',
-    controlling_airport: 'KSSF',
-    faa_region: 'ASW (Southwest)',
-    wind_mph: 10,
-    gust_mph: 15,
-    kp_index: 2,
-    notam_cleared: false,
-    is_archived: false,
-  },
-  {
-    id: 'via-79',
-    title: 'ROUTE 79 / Mature Couple (Robert B Green)',
-    client_name: 'VIA Metropolitan Transit',
-    shoot_date: '',
-    location_address: '1226 Mira Vista, San Antonio, TX',
-    airspace_class: 'G',
-    grid_ceiling_ft: 400,
-    planned_altitude_ft: 400,
-    laanc_status: 'Not Needed',
-    laanc_ref_code: '',
-    site_hazards: 'Mira Vista & Culebra intersection, tree canopies, pedestrian walkways.',
-    active_notams: 'No permanent surface TFRs; verify temporary downtown/medical helipad NOTAMs.',
-    controlling_airport: 'KSAT',
-    faa_region: 'ASW (Southwest)',
-    wind_mph: 7,
-    gust_mph: 11,
-    kp_index: 2,
-    notam_cleared: false,
-    is_archived: false,
-  },
-  {
-    id: 'via-64',
-    title: 'ROUTE 64 (Night Shift Manager)',
-    client_name: 'VIA Metropolitan Transit',
-    shoot_date: '',
-    location_address: '3535 N. Ellison Dr, San Antonio, TX',
-    airspace_class: 'D',
-    grid_ceiling_ft: 400,
-    planned_altitude_ft: 400,
-    laanc_status: 'Pending Coord',
-    laanc_ref_code: '',
-    site_hazards: 'Northwest Vista College to SeaWorld corridor; Kel-Lac Transit Center near Hwy 90W / Lackland.',
-    active_notams: 'ALERT: Check KSKF (Kelly Field / Lackland AFB) military airspace & UAS restriction NOTAMs for 7183 Hwy 90W.',
-    controlling_airport: 'KSKF',
-    faa_region: 'ASW (Southwest)',
-    wind_mph: 9,
-    gust_mph: 13,
-    kp_index: 2,
-    notam_cleared: false,
-    is_archived: false,
-  },
-];
-
-const DEFAULT_SHOTS = [
-  { id: 's-101', mission_id: 'via-100', shot_name: 'Hildebrand / Fredericksburg (Huisache Station)', shot_date: '', shot_description: '', location_address: 'Hildebrand Ave & Fredericksburg Rd, San Antonio, TX', airspace_class: 'C', grid_ceiling_ft: 300, planned_altitude_ft: 300, laanc_status: 'Pending Coord', laanc_ref_code: '', site_hazards: 'START ROUTE HERE. Overhead utilities along Fredericksburg Rd, Primo bus rapid transit lane.', active_notams: 'KSAT Class C Outer Shelf — Check KSAT active tower/obstruction NOTAMs.', controlling_airport: 'KSAT', notam_cleared: false, axis_mode: '1', axis_moves: ['Orbit', 'Reveal', 'Track', 'Push'], movement_type: 'Orbit', airframe: 'Mavic 4 Pro', stamp_type: 'ARCHIVE', custom_stamp: '', notes: 'START ROUTE FROM HERE — Check archive: do we have previous drone footage from Dec 25?', is_captured: false, is_offloaded: false, is_deactivated: false },
-  { id: 's-102', mission_id: 'via-100', shot_name: 'Centro Plaza', shot_date: '', shot_description: '', location_address: '909 W. Houston St, San Antonio, TX', airspace_class: 'D', grid_ceiling_ft: 400, planned_altitude_ft: 400, laanc_status: 'Pending Coord', laanc_ref_code: '', site_hazards: 'Busy downtown transit terminal, pedestrian crossings, surrounding mid-rise buildings.', active_notams: 'Check Downtown San Antonio crane NOTAMs & Alamodome/arena event TFRs.', controlling_airport: 'KSAT', notam_cleared: false, axis_mode: '1', axis_moves: ['POV / Ground', 'Track', 'Push', 'Pull'], movement_type: 'POV / Ground', airframe: 'Osmo Pocket 3', stamp_type: 'POV', custom_stamp: '', notes: 'Capturing footage already', is_captured: false, is_offloaded: false, is_deactivated: false },
-  { id: 's-103', mission_id: 'via-100', shot_name: 'Medical Center Transit', shot_date: '', shot_description: '', location_address: '5330 Medical Dr, San Antonio, TX', airspace_class: 'G', grid_ceiling_ft: 400, planned_altitude_ft: 400, laanc_status: 'Not Needed', laanc_ref_code: '', site_hazards: 'CRITICAL: Watch for hospital MedEvac helicopter approach paths around South Texas Medical Center.', active_notams: 'ALERT: Multiple Hospital Helipads within 0.5 NM (University Hospital / Methodist) — monitor low-altitude LifeFlight traffic.', controlling_airport: 'KSAT', notam_cleared: false, axis_mode: '1', axis_moves: ['Reveal', 'Orbit', 'Pull', 'Top-Down'], movement_type: 'Reveal', airframe: 'Mavic 4 Pro', stamp_type: 'ARCHIVE', custom_stamp: '', notes: 'Check archive: do we have drone footage from previous shoot?', is_captured: false, is_offloaded: false, is_deactivated: false },
-  { id: 's-104', mission_id: 'via-100', shot_name: 'Ellis Alley Park & Ride', shot_date: '', shot_description: '', location_address: '212 Chestnut St, San Antonio, TX', airspace_class: 'D', grid_ceiling_ft: 400, planned_altitude_ft: 400, laanc_status: 'Pending Coord', laanc_ref_code: '', site_hazards: 'Near I-37 overpass and downtown east corridor; marked OK to skip.', active_notams: 'Check Alamodome event TFRs if flying near Chestnut St / I-37.', controlling_airport: 'KSAT', notam_cleared: false, axis_mode: '1', axis_moves: ['POV / Ground', 'Track', 'Push', 'Pull'], movement_type: 'POV / Ground', airframe: 'Osmo Pocket 3', stamp_type: 'SKIP', custom_stamp: '', notes: 'OK to skip', is_captured: false, is_offloaded: false, is_deactivated: false },
-  { id: 's-501', mission_id: 'via-505', shot_name: 'West Ave & Basse (Small Taqueria)', shot_date: '', shot_description: '', location_address: '2431 Basse Rd, San Antonio, TX', airspace_class: 'C', grid_ceiling_ft: 200, planned_altitude_ft: 200, laanc_status: 'Pending Coord', laanc_ref_code: '', site_hazards: 'KSAT Class C surface area (200 ft grid ceiling); overhead lines along Basse Rd & West Ave.', active_notams: 'KSAT Class C Surface Grid (200 ft max ceiling) — Check KSAT Runway 13R/31L & 4/22 approach NOTAMs.', controlling_airport: 'KSAT', notam_cleared: false, axis_mode: '1', axis_moves: ['Orbit', 'Reveal', 'Push', 'Pull'], movement_type: 'Orbit', airframe: 'Mavic 4 Pro', stamp_type: 'DRONE', custom_stamp: '', notes: 'DRONE SHOOT REQ — 2431 Basse Rd (small taqueria)', is_captured: false, is_offloaded: false, is_deactivated: false },
-  { id: 's-502', mission_id: 'via-505', shot_name: 'San Pedro & Basse', shot_date: '', shot_description: '', location_address: 'San Pedro Ave & Basse Rd, San Antonio, TX', airspace_class: 'C', grid_ceiling_ft: 200, planned_altitude_ft: 200, laanc_status: 'Pending Coord', laanc_ref_code: '', site_hazards: 'Heavy commercial intersection traffic on San Pedro Ave, SAT Class C approach corridor.', active_notams: 'KSAT Class C Surface Grid (200 ft max ceiling) — Active approach path.', controlling_airport: 'KSAT', notam_cleared: false, axis_mode: '1', axis_moves: ['POV / Ground', 'Track', 'Push', 'Pull'], movement_type: 'POV / Ground', airframe: 'Osmo Pocket 3', stamp_type: 'POV', custom_stamp: '', notes: 'Active route corridor stop', is_captured: false, is_offloaded: false, is_deactivated: false },
-  { id: 's-503', mission_id: 'via-505', shot_name: 'Randolph Blvd Park & Ride', shot_date: '', shot_description: '', location_address: '9400 I-35 N, San Antonio, TX', airspace_class: 'C', grid_ceiling_ft: 400, planned_altitude_ft: 400, laanc_status: 'Pending Coord', laanc_ref_code: '', site_hazards: 'I-35 Frontage road traffic; ground POV only or use Sept archive footage.', active_notams: 'Check KSAT East & KRND (Randolph AFB) military training NOTAMs if launching drone.', controlling_airport: 'KSAT', notam_cleared: false, axis_mode: '1', axis_moves: ['POV / Ground', 'Track', 'Push', 'Pull'], movement_type: 'POV / Ground', airframe: 'Osmo Pocket 3', stamp_type: 'ARCHIVE', custom_stamp: '', notes: 'Just capture POV — Check archive: use previous footage shot in Sept?', is_captured: false, is_offloaded: false, is_deactivated: false },
-  { id: 's-504', mission_id: 'via-505', shot_name: 'Crossroads Park & Ride', shot_date: '', shot_description: '', location_address: '151 Crossroads Blvd, San Antonio, TX', airspace_class: 'C', grid_ceiling_ft: 400, planned_altitude_ft: 400, laanc_status: 'Pending Coord', laanc_ref_code: '', site_hazards: 'I-10 & Loop 410 interchange ramps; check Dec 25 archive footage first.', active_notams: 'KSAT Class C 400 ft Grid — Check Loop 410 highway construction crane NOTAMs.', controlling_airport: 'KSAT', notam_cleared: false, axis_mode: '1', axis_moves: ['Reveal', 'Orbit', 'Pull', 'Top-Down'], movement_type: 'Reveal', airframe: 'Mavic 4 Pro', stamp_type: 'ARCHIVE', custom_stamp: '', notes: 'Check archive: use previous drone footage shot in Dec 25', is_captured: false, is_offloaded: false, is_deactivated: false },
-  { id: 's-505', mission_id: 'via-505', shot_name: 'Austin Hwy & Eisenhower', shot_date: '', shot_description: '', location_address: 'Austin Hwy & Eisenhower Rd, San Antonio, TX', airspace_class: 'C', grid_ceiling_ft: 300, planned_altitude_ft: 300, laanc_status: 'Pending Coord', laanc_ref_code: '', site_hazards: 'Commercial strip corridor; OK to pass if needed.', active_notams: 'KSAT Class C 300 ft Grid.', controlling_airport: 'KSAT', notam_cleared: false, axis_mode: '1', axis_moves: ['POV / Ground', 'Track', 'Push', 'Pull'], movement_type: 'POV / Ground', airframe: 'Osmo Pocket 3', stamp_type: 'SKIP', custom_stamp: '', notes: 'OK to pass if needed', is_captured: false, is_offloaded: false, is_deactivated: false },
-  { id: 's-506', mission_id: 'via-505', shot_name: 'Broadway & Castano', shot_date: '', shot_description: '', location_address: 'Broadway & Castano Ave, San Antonio, TX', airspace_class: 'C', grid_ceiling_ft: 200, planned_altitude_ft: 200, laanc_status: 'Pending Coord', laanc_ref_code: '', site_hazards: 'Alamo Heights / Broadway tree canopy & utility lines; OK to pass if needed.', active_notams: 'KSAT Class C 200 ft Grid; proximity to Fort Sam Houston heliport corridor.', controlling_airport: 'KSAT', notam_cleared: false, axis_mode: '1', axis_moves: ['POV / Ground', 'Track', 'Push', 'Pull'], movement_type: 'POV / Ground', airframe: 'Osmo Pocket 3', stamp_type: 'SKIP', custom_stamp: '', notes: 'OK to pass if needed', is_captured: false, is_offloaded: false, is_deactivated: false },
-  { id: 's-441', mission_id: 'via-44', shot_name: 'Centro Plaza (All Routes Hub)', shot_date: '', shot_description: '', location_address: '909 W. Houston St, San Antonio, TX', airspace_class: 'D', grid_ceiling_ft: 400, planned_altitude_ft: 400, laanc_status: 'Pending Coord', laanc_ref_code: '', site_hazards: 'Busy multi-route bus terminal, Viaduct bridge traffic, downtown RF interference.', active_notams: 'Check Downtown San Antonio crane NOTAMs, Santa Rosa Hospital helipad & event TFRs.', controlling_airport: 'KSAT', notam_cleared: false, axis_mode: '1', axis_moves: ['Top-Down', 'Orbit', 'Reveal', 'Pull'], movement_type: 'Top-Down', airframe: 'Mavic 4 Pro', stamp_type: 'DRONE', custom_stamp: '', notes: 'DRONE SHOOT REQ — 909 W. Houston St (drone footage for all routes that pass here; good to show busy intersections)', is_captured: false, is_offloaded: false, is_deactivated: false },
-  { id: 's-442', mission_id: 'via-44', shot_name: 'Pleasanton & Military Dr (HEB)', shot_date: '', shot_description: '', location_address: '735 SW Military Dr, San Antonio, TX', airspace_class: 'D', grid_ceiling_ft: 200, planned_altitude_ft: 200, laanc_status: 'Pending Coord', laanc_ref_code: '', site_hazards: 'Stinson (KSSF) & Kelly Field (KSKF) airspace proximity; busy HEB parking lot & SW Military traffic.', active_notams: 'ALERT: Dual proximity to KSSF (Stinson Municipal) & KSKF (Kelly Field) Class D — check active runway & military NOTAMs.', controlling_airport: 'KSSF', notam_cleared: false, axis_mode: '1', axis_moves: ['Orbit', 'Reveal', 'Push', 'Pull'], movement_type: 'Orbit', airframe: 'Mavic 4 Pro', stamp_type: 'DRONE', custom_stamp: '', notes: 'DRONE SHOOT REQ — 735 SW Military (HEB address)', is_captured: false, is_offloaded: false, is_deactivated: false },
-  { id: 's-443', mission_id: 'via-44', shot_name: 'Texas A&M San Antonio', shot_date: '', shot_description: '', location_address: 'One University Way, San Antonio, TX', airspace_class: 'G', grid_ceiling_ft: 400, planned_altitude_ft: 400, laanc_status: 'Not Needed', laanc_ref_code: '', site_hazards: 'Campus dome tower, student pedestrian plazas, open south-side wind gusts.', active_notams: 'South of KSSF Class D boundary — verify KSSF pattern traffic & campus flight advisories.', controlling_airport: 'KSSF', notam_cleared: false, axis_mode: '1', axis_moves: ['Reveal', 'Orbit', 'Pull', 'Top-Down'], movement_type: 'Reveal', airframe: 'Mavic 4 Pro', stamp_type: 'DRONE', custom_stamp: '', notes: 'DRONE SHOOT REQ — One University Way', is_captured: false, is_offloaded: false, is_deactivated: false },
-  { id: 's-444', mission_id: 'via-44', shot_name: 'S. Flores & Nogalitos', shot_date: '', shot_description: '', location_address: 'S. Flores St & Nogalitos St, San Antonio, TX', airspace_class: 'G', grid_ceiling_ft: 400, planned_altitude_ft: 400, laanc_status: 'Not Needed', laanc_ref_code: '', site_hazards: 'Angled intersection with overhead streetcar/utility wires.', active_notams: 'No active surface grid restrictions.', controlling_airport: 'KSSF', notam_cleared: false, axis_mode: '1', axis_moves: ['POV / Ground', 'Track', 'Push', 'Pull'], movement_type: 'POV / Ground', airframe: 'Osmo Pocket 3', stamp_type: 'POV', custom_stamp: '', notes: 'Active route stop', is_captured: false, is_offloaded: false, is_deactivated: false },
-  { id: 's-445', mission_id: 'via-44', shot_name: 'S. Flores & Pleasanton', shot_date: '', shot_description: '', location_address: 'S. Flores St & Pleasanton Rd, San Antonio, TX', airspace_class: 'D', grid_ceiling_ft: 300, planned_altitude_ft: 300, laanc_status: 'Pending Coord', laanc_ref_code: '', site_hazards: 'Fork intersection traffic along Pleasanton Rd corridor.', active_notams: 'Check KSSF (Stinson) northern Class D boundary.', controlling_airport: 'KSSF', notam_cleared: false, axis_mode: '1', axis_moves: ['POV / Ground', 'Track', 'Push', 'Pull'], movement_type: 'POV / Ground', airframe: 'Osmo Pocket 3', stamp_type: 'POV', custom_stamp: '', notes: 'Active route stop', is_captured: false, is_offloaded: false, is_deactivated: false },
-  { id: 's-446', mission_id: 'via-44', shot_name: 'Moursund & Villaret', shot_date: '', shot_description: '', location_address: 'Moursund Blvd & Villaret Blvd, San Antonio, TX', airspace_class: 'D', grid_ceiling_ft: 300, planned_altitude_ft: 300, laanc_status: 'Pending Coord', laanc_ref_code: '', site_hazards: 'Stinson Municipal Airport Class D proximity; OK to pass if needed.', active_notams: 'Inside KSSF Class D surface area — LAANC required if launching drone.', controlling_airport: 'KSSF', notam_cleared: false, axis_mode: '1', axis_moves: ['POV / Ground', 'Track', 'Push', 'Pull'], movement_type: 'POV / Ground', airframe: 'Osmo Pocket 3', stamp_type: 'SKIP', custom_stamp: '', notes: 'OK to pass if needed', is_captured: false, is_offloaded: false, is_deactivated: false },
-  { id: 's-447', mission_id: 'via-44', shot_name: 'Pleasanton & Emerald Ash', shot_date: '', shot_description: '', location_address: 'Pleasanton Rd & Emerald Ash, San Antonio, TX', airspace_class: 'D', grid_ceiling_ft: 300, planned_altitude_ft: 300, laanc_status: 'Pending Coord', laanc_ref_code: '', site_hazards: 'Residential corridor stop; OK to pass if needed.', active_notams: 'Inside KSSF Class D surface area.', controlling_airport: 'KSSF', notam_cleared: false, axis_mode: '1', axis_moves: ['POV / Ground', 'Track', 'Push', 'Pull'], movement_type: 'POV / Ground', airframe: 'Osmo Pocket 3', stamp_type: 'SKIP', custom_stamp: '', notes: 'OK to pass if needed', is_captured: false, is_offloaded: false, is_deactivated: false },
-  { id: 's-791', mission_id: 'via-79', shot_name: 'Mira Vista & Culebra', shot_date: '', shot_description: '', location_address: '1226 Mira Vista, San Antonio, TX', airspace_class: 'G', grid_ceiling_ft: 400, planned_altitude_ft: 400, laanc_status: 'Not Needed', laanc_ref_code: '', site_hazards: 'Culebra Rd high-traffic arterial, power lines on corner, mature oak trees.', active_notams: 'Outside KSKF Class D surface ring — verify no temporary military overflight NOTAMs.', controlling_airport: 'KSKF', notam_cleared: false, axis_mode: '1', axis_moves: ['Orbit', 'Reveal', 'Push', 'Pull'], movement_type: 'Orbit', airframe: 'Mavic 4 Pro', stamp_type: 'DRONE', custom_stamp: '', notes: 'DRONE SHOOT REQ — 1226 Mira Vista', is_captured: false, is_offloaded: false, is_deactivated: false },
-  { id: 's-792', mission_id: 'via-79', shot_name: 'Hortencia & Commerce', shot_date: '', shot_description: '', location_address: 'Hortencia Ave & W. Commerce St, San Antonio, TX', airspace_class: 'G', grid_ceiling_ft: 400, planned_altitude_ft: 400, laanc_status: 'Not Needed', laanc_ref_code: '', site_hazards: 'West Commerce utility poles and narrow sidewalk clearance.', active_notams: 'Check Westside / KSKF northern approach advisories.', controlling_airport: 'KSKF', notam_cleared: false, axis_mode: '1', axis_moves: ['POV / Ground', 'Track', 'Push', 'Pull'], movement_type: 'POV / Ground', airframe: 'Osmo Pocket 3', stamp_type: 'POV', custom_stamp: '', notes: 'Active route stop', is_captured: false, is_offloaded: false, is_deactivated: false },
-  { id: 's-793', mission_id: 'via-79', shot_name: 'Frio & Martin', shot_date: '', shot_description: '', location_address: 'N. Frio St & W. Martin St, San Antonio, TX', airspace_class: 'G', grid_ceiling_ft: 400, planned_altitude_ft: 400, laanc_status: 'Not Needed', laanc_ref_code: '', site_hazards: 'Adjacent to Robert B. Green hospital campus and I-10 downtown elevated lanes.', active_notams: 'Watch downtown hospital helipad traffic (Santa Rosa / RBG).', controlling_airport: 'KSAT', notam_cleared: false, axis_mode: '1', axis_moves: ['POV / Ground', 'Track', 'Push', 'Pull'], movement_type: 'POV / Ground', airframe: 'Osmo Pocket 3', stamp_type: 'POV', custom_stamp: '', notes: 'Active route stop', is_captured: false, is_offloaded: false, is_deactivated: false },
-  { id: 's-794', mission_id: 'via-79', shot_name: 'Pecan & Navarro', shot_date: '', shot_description: '', location_address: 'E. Pecan St & N. Navarro St, San Antonio, TX', airspace_class: 'G', grid_ceiling_ft: 400, planned_altitude_ft: 400, laanc_status: 'Not Needed', laanc_ref_code: '', site_hazards: 'Dense downtown buildings, urban canyon GPS multipath.', active_notams: 'Check Downtown San Antonio high-rise construction crane NOTAMs.', controlling_airport: 'KSAT', notam_cleared: false, axis_mode: '1', axis_moves: ['POV / Ground', 'Track', 'Push', 'Pull'], movement_type: 'POV / Ground', airframe: 'Osmo Pocket 3', stamp_type: 'POV', custom_stamp: '', notes: 'Active route stop', is_captured: false, is_offloaded: false, is_deactivated: false },
-  { id: 's-795', mission_id: 'via-79', shot_name: 'Poplar & 24th Street', shot_date: '', shot_description: '', location_address: 'W. Poplar St & N. 24th St, San Antonio, TX', airspace_class: 'G', grid_ceiling_ft: 400, planned_altitude_ft: 400, laanc_status: 'Not Needed', laanc_ref_code: '', site_hazards: 'Neighborhood utility distribution lines; OK to pass if needed.', active_notams: 'None logged.', controlling_airport: 'KSAT', notam_cleared: false, axis_mode: '1', axis_moves: ['POV / Ground', 'Track', 'Push', 'Pull'], movement_type: 'POV / Ground', airframe: 'Osmo Pocket 3', stamp_type: 'SKIP', custom_stamp: '', notes: 'OK to pass if needed', is_captured: false, is_offloaded: false, is_deactivated: false },
-  { id: 's-796', mission_id: 'via-79', shot_name: 'Ruiz & Zarzamora', shot_date: '', shot_description: '', location_address: 'Ruiz St & N. Zarzamora St, San Antonio, TX', airspace_class: 'G', grid_ceiling_ft: 400, planned_altitude_ft: 400, laanc_status: 'Not Needed', laanc_ref_code: '', site_hazards: 'Busy Zarzamora intersection; OK to pass if needed.', active_notams: 'None logged.', controlling_airport: 'KSAT', notam_cleared: false, axis_mode: '1', axis_moves: ['POV / Ground', 'Track', 'Push', 'Pull'], movement_type: 'POV / Ground', airframe: 'Osmo Pocket 3', stamp_type: 'SKIP', custom_stamp: '', notes: 'OK to pass if needed', is_captured: false, is_offloaded: false, is_deactivated: false },
-  { id: 's-641', mission_id: 'via-64', shot_name: 'Northwest Vista College to SeaWorld', shot_date: '', shot_description: '', location_address: '3535 N. Ellison Dr, San Antonio, TX', airspace_class: 'G', grid_ceiling_ft: 400, planned_altitude_ft: 400, laanc_status: 'Not Needed', laanc_ref_code: '', site_hazards: 'Uncontrolled Class G; watch high-tension transmission lines toward Hwy 151 / SeaWorld.', active_notams: 'Class G uncontrolled — check temporary SeaWorld / Westover Hills crane or event NOTAMs.', controlling_airport: 'KSKF', notam_cleared: false, axis_mode: '1', axis_moves: ['Waypoint', 'Track', 'Reveal', 'Push'], movement_type: 'Waypoint', airframe: 'Mavic 4 Pro', stamp_type: 'DRONE', custom_stamp: '', notes: 'DRONE SHOOT REQ — 3535 N. Ellison Dr (drone from NWC to SeaWorld if possible)', is_captured: false, is_offloaded: false, is_deactivated: false },
-  { id: 's-642', mission_id: 'via-64', shot_name: 'Kel-Lac Transit Center', shot_date: '', shot_description: '', location_address: '7183 Hwy 90W, San Antonio, TX', airspace_class: 'D', grid_ceiling_ft: 100, planned_altitude_ft: 100, laanc_status: 'Pending Coord', laanc_ref_code: '', site_hazards: 'ALERT: Immediately adjacent to Kelly Field (KSKF) / Lackland AFB Class D surface zone & Hwy 90 overpass.', active_notams: 'CRITICAL NOTAM CHECK: KSKF (Kelly Field / Lackland AFB) Class D Military Airspace & DOD National Security UAS Restriction boundary immediately south of Hwy 90W.', controlling_airport: 'KSKF', notam_cleared: false, axis_mode: '1', axis_moves: ['Orbit', 'Reveal', 'Push', 'Pull'], movement_type: 'Orbit', airframe: 'Mavic 4 Pro', stamp_type: 'DRONE', custom_stamp: '', notes: 'DRONE SHOOT REQ — 7183 Hwy 90W', is_captured: false, is_offloaded: false, is_deactivated: false },
-  { id: 's-643', mission_id: 'via-64', shot_name: 'Potranco & 151', shot_date: '', shot_description: '', location_address: 'Potranco Rd & TX-151, San Antonio, TX', airspace_class: 'G', grid_ceiling_ft: 400, planned_altitude_ft: 400, laanc_status: 'Not Needed', laanc_ref_code: '', site_hazards: 'High-speed TX-151 highway overpass & commercial signage.', active_notams: 'Check Christchurch / Westover Hills Hospital helipad traffic near Hwy 151.', controlling_airport: 'KSKF', notam_cleared: false, axis_mode: '1', axis_moves: ['POV / Ground', 'Track', 'Push', 'Pull'], movement_type: 'POV / Ground', airframe: 'Osmo Pocket 3', stamp_type: 'POV', custom_stamp: '', notes: 'Active route stop', is_captured: false, is_offloaded: false, is_deactivated: false },
-  { id: 's-644', mission_id: 'via-64', shot_name: 'Dolores & Main', shot_date: '', shot_description: '', location_address: 'Dolores & N. Main Ave, San Antonio, TX', airspace_class: 'D', grid_ceiling_ft: 400, planned_altitude_ft: 400, laanc_status: 'Pending Coord', laanc_ref_code: '', site_hazards: 'Downtown north transit corridor.', active_notams: 'Check Downtown San Antonio crane NOTAMs.', controlling_airport: 'KSAT', notam_cleared: false, axis_mode: '1', axis_moves: ['POV / Ground', 'Track', 'Push', 'Pull'], movement_type: 'POV / Ground', airframe: 'Osmo Pocket 3', stamp_type: 'POV', custom_stamp: '', notes: 'Active route stop', is_captured: false, is_offloaded: false, is_deactivated: false },
-  { id: 's-645', mission_id: 'via-64', shot_name: 'Alamo Ranch Parkway / Alamo Parkway', shot_date: '', shot_description: '', location_address: 'Alamo Ranch Pkwy & Alamo Pkwy, San Antonio, TX', airspace_class: 'G', grid_ceiling_ft: 400, planned_altitude_ft: 400, laanc_status: 'Not Needed', laanc_ref_code: '', site_hazards: 'Uncontrolled Class G retail corridor; nice to have but not mandatory.', active_notams: 'None logged.', controlling_airport: 'KSKF', notam_cleared: false, axis_mode: '1', axis_moves: ['POV / Ground', 'Track', 'Push', 'Pull'], movement_type: 'POV / Ground', airframe: 'Osmo Pocket 3', stamp_type: 'SKIP', custom_stamp: '', notes: 'OK to pass — nice to have but not mandatory', is_captured: false, is_offloaded: false, is_deactivated: false },
-];
+const DEFAULT_MISSIONS = [];
+const DEFAULT_SHOTS = [];
 
 const DEFAULT_GEAR = [
   { id: 'g-1', item_name: 'DJI Mavic 4 Pro', category: 'Airframe', status: 'Storage' },
@@ -323,18 +205,8 @@ function inferLegacyStampType(shot) {
   if (shot.stamp_type) return shot.stamp_type;
   const text = `${shot.notes || ''} ${shot.movement_type || ''} ${shot.shot_name || ''}`.toLowerCase();
   if (text.includes('skip') || text.includes('ok to pass') || text.includes('not mandatory')) return 'SKIP';
-  if (text.includes('previous') || text.includes('archive') || text.includes('dec 25') || text.includes('sept')) return 'ARCHIVE';
-  if (
-    text.includes('drone footage') ||
-    text.includes('909 w. houston') ||
-    text.includes('2431 basse') ||
-    text.includes('735 sw military') ||
-    text.includes('one university') ||
-    text.includes('1226 mira vista') ||
-    text.includes('3535 n. ellison') ||
-    text.includes('7183 hwy 90') ||
-    text.includes('drone shoot req')
-  ) return 'DRONE';
+  if (text.includes('previous') || text.includes('archive')) return 'ARCHIVE';
+  if (text.includes('drone')) return 'DRONE';
   return 'POV';
 }
 
@@ -348,32 +220,23 @@ function sanitizeSavedState(payload) {
   const deletedShotSet = new Set(deletedShotIds);
 
   const rawMissions = Array.isArray(payload.missions) ? payload.missions : DEFAULT_MISSIONS;
-  const loadedShotsArr = Array.isArray(payload.shots) ? payload.shots : DEFAULT_SHOTS;
-  const loadedShotIds = new Set(loadedShotsArr.map((s) => s?.id));
-
-  const missingDefaultShots = DEFAULT_SHOTS
-    .filter((d) => !loadedShotIds.has(d.id) && !deletedShotSet.has(d.id) && !deletedMissionSet.has(d.mission_id))
-    .map((d) => ({ ...d, is_deactivated: true }));
-
-  const rawShots = [...loadedShotsArr, ...missingDefaultShots];
+  const rawShots = Array.isArray(payload.shots) ? payload.shots : DEFAULT_SHOTS;
   const rawGear = Array.isArray(payload.gear) ? payload.gear : DEFAULT_GEAR;
 
   const cleanMissions = rawMissions
-    .filter((m) => m && m.id && !deletedMissionSet.has(m.id))
+    .filter((m) => m && m.id && !LEGACY_VIA_IDS.has(m.id) && !deletedMissionSet.has(m.id))
     .map((m) => {
-      const def = DEFAULT_MISSIONS.find((d) => d.id === m.id);
-      const cls = String(m.airspace_class || def?.airspace_class || 'G').toUpperCase();
-      const ceil = m.grid_ceiling_ft ?? def?.grid_ceiling_ft ?? 400;
+      const cls = String(m.airspace_class || 'G').toUpperCase();
+      const ceil = m.grid_ceiling_ft ?? 400;
       const smartDefault = deriveSmartLaancStatus(cls, ceil);
       return {
-        ...(def || {}),
         ...m,
         shoot_date: m.shoot_date || '',
         airspace_class: cls,
         grid_ceiling_ft: ceil,
         planned_altitude_ft: m.user_modified_alt ? m.planned_altitude_ft : ceil,
-        active_notams: m.active_notams ?? def?.active_notams ?? '',
-        controlling_airport: m.controlling_airport || def?.controlling_airport || 'KSAT',
+        active_notams: m.active_notams ?? '',
+        controlling_airport: m.controlling_airport || 'KSAT',
         faa_region: m.faa_region || getFaaRegionFromState('', m.location_address || 'TX'),
         is_archived: Boolean(m.is_archived),
         laanc_status:
@@ -386,16 +249,21 @@ function sanitizeSavedState(payload) {
     });
 
   const cleanShots = rawShots
-    .filter((s) => s && s.id && !deletedShotSet.has(s.id) && !deletedMissionSet.has(s.mission_id))
+    .filter(
+      (s) =>
+        s &&
+        s.id &&
+        !LEGACY_VIA_IDS.has(s.mission_id) &&
+        !deletedShotSet.has(s.id) &&
+        !deletedMissionSet.has(s.mission_id)
+    )
     .map((s) => {
-      const def = DEFAULT_SHOTS.find((d) => d.id === s.id);
-      const cls = String(s.airspace_class || def?.airspace_class || 'G').toUpperCase();
-      const ceil = s.grid_ceiling_ft ?? def?.grid_ceiling_ft ?? 400;
+      const cls = String(s.airspace_class || 'G').toUpperCase();
+      const ceil = s.grid_ceiling_ft ?? 400;
       const smartDefault = deriveSmartLaancStatus(cls, ceil);
-      const stampType = inferLegacyStampType({ ...(def || {}), ...s });
-      const fallbackMoves = [s.movement_type || def?.movement_type || 'Orbit', 'Reveal', 'Track', 'Push'];
+      const stampType = inferLegacyStampType(s);
+      const fallbackMoves = [s.movement_type || 'Orbit', 'Reveal', 'Track', 'Push'];
       return {
-        ...(def || {}),
         ...s,
         shot_date: s.shot_date || '',
         shot_description: s.shot_description || '',
@@ -406,8 +274,8 @@ function sanitizeSavedState(payload) {
         planned_altitude_ft: s.user_modified_alt ? s.planned_altitude_ft : ceil,
         stamp_type: stampType,
         custom_stamp: s.custom_stamp || '',
-        active_notams: s.active_notams ?? def?.active_notams ?? '',
-        controlling_airport: s.controlling_airport || def?.controlling_airport || 'KSAT',
+        active_notams: s.active_notams ?? '',
+        controlling_airport: s.controlling_airport || 'KSAT',
         is_deactivated: Boolean(s.is_deactivated),
         laanc_status:
           cls === 'G'
@@ -447,9 +315,9 @@ export default function DroneFlightDeckPage() {
   const [selectedMissionId, setSelectedMissionId] = useState(null);
   const [selectedStopId, setSelectedStopId] = useState(null);
   const [missionMenuTab, setMissionMenuTab] = useState('active');
-  const [syncStatus, setSyncStatus] = useState('READY // AUTO-SAVED');
+  const [syncStatus, setSyncStatus] = useState('Ready');
+  const [droneImgError, setDroneImgError] = useState(false);
 
-  const cloudRowIdRef = useRef(null);
   const cloudSaveTimerRef = useRef(null);
   const latestPayloadRef = useRef(null);
 
@@ -470,13 +338,19 @@ export default function DroneFlightDeckPage() {
 
   const [weatherLocation, setWeatherLocation] = useState(DEFAULT_WEATHER_LOCATION);
   const [weatherCityInput, setWeatherCityInput] = useState('San Antonio, TX');
-  const [weatherSyncStatus, setWeatherSyncStatus] = useState('LIVE SATX (KSAT • FAA ASW) + NOAA');
+  const [weatherSyncStatus, setWeatherSyncStatus] = useState('Live SATX (KSAT)');
   const [liveLocalTime, setLiveLocalTime] = useState('Live CST');
   const [liveTempF, setLiveTempF] = useState(72);
   const [liveCloudCover, setLiveCloudCover] = useState(18);
   const [livePrecipProb, setLivePrecipProb] = useState(0);
   const [liveWeatherCode, setLiveWeatherCode] = useState(0);
   const [dailyForecast, setDailyForecast] = useState([]);
+  const [liveWindDir, setLiveWindDir] = useState('--');
+  const [liveHumidity, setLiveHumidity] = useState(null);
+  const [liveVisibilityMi, setLiveVisibilityMi] = useState(null);
+  const [liveCloudBaseFt, setLiveCloudBaseFt] = useState(null);
+  const [liveSunrise, setLiveSunrise] = useState('--');
+  const [liveSunset, setLiveSunset] = useState('--');
 
   const [hideQ2, setHideQ2] = useState(false);
   const [expandQ5, setExpandQ5] = useState(false);
@@ -537,7 +411,7 @@ export default function DroneFlightDeckPage() {
     return [
       ...BASE_STAMP_PRESETS.slice(0, 6),
       ...userFormatted,
-      { id: 'CUSTOM', label: '🏷️ ONE-OFF CUSTOM TEXT...', style: STAMP_COLOR_STYLES.emerald },
+      { id: 'CUSTOM', label: 'One-off Custom Text...', style: STAMP_COLOR_STYLES.emerald },
       BASE_STAMP_PRESETS[6],
     ];
   }, [customStamps]);
@@ -569,7 +443,7 @@ export default function DroneFlightDeckPage() {
 
   async function pushPayloadToSupabase(payload) {
     if (!hasSupabaseConfig || !payload) return false;
-    setSyncStatus('SYNCING TO CLOUD...');
+    setSyncStatus('Syncing...');
     try {
       const result = await supabaseRequest('/rest/v1/drone_deck_state?on_conflict=id', {
         method: 'POST',
@@ -578,14 +452,14 @@ export default function DroneFlightDeckPage() {
       });
       if (result) {
         const t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-        setSyncStatus('SYNCED TO CLOUD (' + t + ')');
+        setSyncStatus(`Synced (${t})`);
         return true;
       } else {
-        setSyncStatus('ERR: ' + ((typeof window !== 'undefined' && window.__lastSupaErr) || 'CLOUD SYNC FAILED'));
+        setSyncStatus('ERR: ' + ((typeof window !== 'undefined' && window.__lastSupaErr) || 'Cloud Sync Failed'));
         return false;
       }
     } catch (e) {
-      setSyncStatus('SAVED LOCALLY ONLY');
+      setSyncStatus('Saved Locally');
       return false;
     }
   }
@@ -620,7 +494,7 @@ export default function DroneFlightDeckPage() {
     if (immediate) {
       pushPayloadToSupabase(payload);
     } else {
-      setSyncStatus('SAVING...');
+      setSyncStatus('Saving...');
       cloudSaveTimerRef.current = setTimeout(() => {
         pushPayloadToSupabase(latestPayloadRef.current);
       }, 500);
@@ -656,9 +530,37 @@ export default function DroneFlightDeckPage() {
       if (weatherData && weatherData.current) {
         fetchedWind = Math.round(Number(weatherData.current.wind_speed_10m || 0));
         fetchedGust = Math.round(Number(weatherData.current.wind_gusts_10m || 0));
-        setLiveTempF(Math.round(Number(weatherData.current.temperature_2m || 0)));
-        setLiveCloudCover(Math.round(Number(weatherData.current.cloud_cover || 0)));
+        const tempF = Number(weatherData.current.temperature_2m || 0);
+        const dewF = Number(weatherData.current.dew_point_2m ?? tempF);
+        const cloudsPct = Math.round(Number(weatherData.current.cloud_cover || 0));
+
+        setLiveTempF(Math.round(tempF));
+        setLiveCloudCover(cloudsPct);
         setLiveWeatherCode(Number(weatherData.current.weather_code || 0));
+        setLiveWindDir(degreesToCompass(weatherData.current.wind_direction_10m));
+        setLiveHumidity(Math.round(Number(weatherData.current.relative_humidity_2m || 0)));
+
+        if (cloudsPct >= 10) {
+          const estCloudBase = Math.max(100, Math.round(((tempF - dewF) / 4.4) * 1000));
+          setLiveCloudBaseFt(estCloudBase);
+        } else {
+          setLiveCloudBaseFt(null);
+        }
+      }
+
+      if (weatherData && weatherData.hourly && Array.isArray(weatherData.hourly.visibility)) {
+        const hrIdx = Math.min(new Date().getHours(), weatherData.hourly.visibility.length - 1);
+        const visMeters = Number(weatherData.hourly.visibility[hrIdx] ?? weatherData.hourly.visibility[0] ?? 16093);
+        setLiveVisibilityMi((visMeters / 1609.34).toFixed(1));
+      }
+
+      if (weatherData && weatherData.daily) {
+        if (Array.isArray(weatherData.daily.sunrise) && weatherData.daily.sunrise[0]) {
+          setLiveSunrise(formatLocalIsoTime(weatherData.daily.sunrise[0]));
+        }
+        if (Array.isArray(weatherData.daily.sunset) && weatherData.daily.sunset[0]) {
+          setLiveSunset(formatLocalIsoTime(weatherData.daily.sunset[0]));
+        }
       }
 
       if (weatherData && weatherData.daily && Array.isArray(weatherData.daily.time)) {
@@ -707,11 +609,11 @@ export default function DroneFlightDeckPage() {
         }))
       );
 
-      const shortCity = locName.toLowerCase().includes('san antonio') ? 'SATX' : locName.split(',')[0].toUpperCase();
+      const shortCity = locName.toLowerCase().includes('san antonio') ? 'SATX' : locName.split(',')[0];
       const shortRegion = faaReg.split(' ')[0];
-      setWeatherSyncStatus('LIVE ' + shortCity + ' (' + aptCode + ' • FAA ' + shortRegion + ') + NOAA');
+      setWeatherSyncStatus(`${shortCity} (${aptCode} · FAA ${shortRegion})`);
     } catch (err) {
-      setWeatherSyncStatus('WEATHER RETRY NEEDED');
+      setWeatherSyncStatus('Weather retry needed');
     }
   }
 
@@ -720,7 +622,7 @@ export default function DroneFlightDeckPage() {
     if (!clean) return;
     if (clean.toLowerCase() === 'satx' || (clean.toLowerCase().includes('san antonio') && !/\d/.test(clean))) {
       setWeatherLocation(DEFAULT_WEATHER_LOCATION);
-      setWeatherCityInput('San Antonio, TX • FAA: ASW (Southwest)');
+      setWeatherCityInput('San Antonio, TX');
       fetchLiveWeatherAndKp(DEFAULT_WEATHER_LOCATION);
       return;
     }
@@ -762,7 +664,7 @@ export default function DroneFlightDeckPage() {
       const faaRegion = getFaaRegionFromState(detectedState, formattedCityState);
       const newLoc = { name: formattedCityState, lat, lon, faaRegion, airportCode: detectedAirport };
       setWeatherLocation(newLoc);
-      setWeatherCityInput(`${formattedCityState} • FAA: ${faaRegion}`);
+      setWeatherCityInput(formattedCityState);
       fetchLiveWeatherAndKp(newLoc);
 
       const targetId = missionIdToUpdate || selectedMissionId;
@@ -787,11 +689,10 @@ export default function DroneFlightDeckPage() {
 
   function handleResetToSatx() {
     setWeatherLocation(DEFAULT_WEATHER_LOCATION);
-    setWeatherCityInput('San Antonio, TX • FAA: ASW (Southwest)');
+    setWeatherCityInput('San Antonio, TX');
     fetchLiveWeatherAndKp(DEFAULT_WEATHER_LOCATION);
   }
 
-  // SMART STARTUP SYNC: Compares local vs cloud timestamps so newer laptop notes NEVER get overwritten
   useEffect(() => {
     let localLoaded = null;
     try {
@@ -827,13 +728,13 @@ export default function DroneFlightDeckPage() {
             setDeletedMissionIds(cleanCloud.deletedMissionIds);
             setDeletedShotIds(cleanCloud.deletedShotIds);
             try { localStorage.setItem(MASTER_STORAGE_KEY, JSON.stringify(cleanCloud)); } catch (e) {}
-            setSyncStatus('LIVE SUPABASE SYNC');
+            setSyncStatus('Cloud Synced');
           }
         } else if (localLoaded) {
           await pushPayloadToSupabase(localLoaded);
         }
       } catch (e) {
-        setSyncStatus('LOCAL + AUTO-SYNC');
+        setSyncStatus('Local Auto-Sync');
       }
     }
     loadFromCloud();
@@ -993,7 +894,7 @@ export default function DroneFlightDeckPage() {
     const newId = `STAMP_${Date.now()}`;
     const newStampObj = {
       id: newId,
-      label: cleanLabel.startsWith('🏷️') ? cleanLabel : `🏷️ ${cleanLabel.toUpperCase()}`,
+      label: cleanLabel,
       colorKey: newStampColorKey,
     };
     const nextStamps = [...customStamps, newStampObj];
@@ -1004,22 +905,14 @@ export default function DroneFlightDeckPage() {
     persistAll(missions, shots, gear, deletedMissionIds, deletedShotIds, nextStamps, true);
   }
 
-  function handleDeleteCustomStamp(stampId) {
-    const nextStamps = customStamps.filter((cs) => cs.id !== stampId);
-    setCustomStamps(nextStamps);
-    if (newShotStampType === stampId) setNewShotStampType('DRONE');
-    setSelectedFilters((prev) => prev.filter((f) => f !== stampId));
-    persistAll(missions, shots, gear, deletedMissionIds, deletedShotIds, nextStamps, true);
-  }
-
   async function queryOfficialFaaGridAndNotams(overrideAddress = null, overrideMissionId = null) {
     const rawAddr = (overrideAddress || q1Target.location_address || q1Target.label || '').trim();
     if (!rawAddr) {
-      setFaaLookupStatus('⚠️ Enter a street address, intersection, or coordinates first.');
+      setFaaLookupStatus('Enter a street address, intersection, or coordinates first.');
       return;
     }
     setFaaLookupLoading(true);
-    setFaaLookupStatus('📡 Geocoding & querying official FAA ArcGIS UASFM + Special Use Airspace...');
+    setFaaLookupStatus('Geocoding & querying official FAA ArcGIS UASFM + Special Use Airspace...');
     try {
       let searchAddr = rawAddr.split('/')[0].replace(/\(.*?\)/g, '').trim();
       const regionSuffix = weatherLocation?.name || 'San Antonio, TX';
@@ -1049,7 +942,7 @@ export default function DroneFlightDeckPage() {
         }
       }
       if (lat === null || lon === null) {
-        setFaaLookupStatus('⚠️ Could not geocode address. Try adding City, State or lat,lon.');
+        setFaaLookupStatus('Could not geocode address. Try adding City, State or lat,lon.');
         setFaaLookupLoading(false);
         return;
       }
@@ -1082,7 +975,7 @@ export default function DroneFlightDeckPage() {
 
       if (dodData?.features?.length > 0) {
         const dodNames = dodData.features.map((f) => f.attributes?.NAME || f.attributes?.FACILITY || 'Military / DOD Facility').join(', ');
-        notamAlerts.push(`⚠️ DOD / NATIONAL SECURITY UAS RESTRICTION WITHIN 3KM: ${dodNames} — Check active NOTAMs & TFRs!`);
+        notamAlerts.push(`DOD / National Security UAS Restriction within 3km: ${dodNames} — Check active NOTAMs & TFRs.`);
       }
 
       const faaRegion = getFaaRegionFromState(detectedStateAbbr, detectedCityState || searchAddr);
@@ -1093,7 +986,7 @@ export default function DroneFlightDeckPage() {
 
       const nextWeatherLoc = { name: detectedCityState || searchAddr, lat, lon, faaRegion, airportCode: detectedAirport };
       setWeatherLocation(nextWeatherLoc);
-      setWeatherCityInput(`${nextWeatherLoc.name} • FAA: ${faaRegion}`);
+      setWeatherCityInput(nextWeatherLoc.name);
       fetchLiveWeatherAndKp(nextWeatherLoc);
 
       const targetMissionId = overrideMissionId || activeMission?.id;
@@ -1130,9 +1023,9 @@ export default function DroneFlightDeckPage() {
           return next;
         });
       }
-      setFaaLookupStatus(`✅ Official FAA Data: ${faaRegion} • Airport: ${detectedAirport} • Class ${detectedClass} • ${detectedCeiling} ft Ceiling`);
+      setFaaLookupStatus(`FAA Data: ${faaRegion} · ${detectedAirport} · Class ${detectedClass} · ${detectedCeiling} ft Ceiling`);
     } catch (err) {
-      setFaaLookupStatus('⚠️ FAA ArcGIS query timed out — use the one-click Aloft / FAA NOTAM buttons below.');
+      setFaaLookupStatus('FAA ArcGIS query timed out — use the Aloft / FAA NOTAM buttons below.');
     } finally {
       setFaaLookupLoading(false);
     }
@@ -1142,7 +1035,7 @@ export default function DroneFlightDeckPage() {
     const addr = q1Target.location_address || q1Target.label || weatherLocation.name;
     try {
       navigator.clipboard.writeText(addr);
-      setCopiedNotice(`📋 Copied "${addr}" — Paste (Ctrl+V) in Aloft!`);
+      setCopiedNotice(`Copied "${addr}" — paste in Aloft.`);
       setTimeout(() => setCopiedNotice(''), 5000);
     } catch (e) {}
     window.open(PERSONAL_ALOFT_URL, '_blank', 'noopener,noreferrer');
@@ -1152,7 +1045,7 @@ export default function DroneFlightDeckPage() {
     const icao = q1Target.controlling_airport || weatherLocation.airportCode || 'KSAT';
     try {
       navigator.clipboard.writeText(icao);
-      setCopiedNotice(`📋 Copied "${icao}" — Paste into FAA NOTAM Search location box!`);
+      setCopiedNotice(`Copied "${icao}" — paste into FAA NOTAM Search.`);
       setTimeout(() => setCopiedNotice(''), 5000);
     } catch (e) {}
     window.open('https://notams.aim.faa.gov/notamSearch/nsapp.html#/', '_blank', 'noopener,noreferrer');
@@ -1340,18 +1233,6 @@ export default function DroneFlightDeckPage() {
     persistAll(nextMissions, nextShots, gear, nextDeletedMissions, deletedShotIds, customStamps, true);
   }
 
-  function handleRestoreViaDefaults() {
-    const existingMissionIds = new Set(missions.map((m) => m.id));
-    const existingShotIds = new Set(shots.map((s) => s.id));
-    const restoredMissions = [...missions, ...DEFAULT_MISSIONS.filter((d) => !existingMissionIds.has(d.id))];
-    const restoredShots = [...shots, ...DEFAULT_SHOTS.filter((d) => !existingShotIds.has(d.id))];
-    setMissions(restoredMissions);
-    setShots(restoredShots);
-    setDeletedMissionIds([]);
-    setDeletedShotIds([]);
-    persistAll(restoredMissions, restoredShots, gear, [], [], customStamps, true);
-  }
-
   function cycleGearStatus(item) {
     const order = ['Storage', 'NEEDS CHARGING', 'Charging Queue', 'CHARGING', 'Charged', 'CHARGED AND PACKED', 'Packed', 'Needs Format'];
     const currentIdx = order.indexOf(item.status);
@@ -1406,7 +1287,7 @@ export default function DroneFlightDeckPage() {
   function getStampDisplay(shot) {
     const cat = getShotCategory(shot);
     if (cat === 'NONE') return null;
-    if (cat === 'CUSTOM') return { label: `🏷️ ${shot.custom_stamp || 'CUSTOM TARGET'}`, style: STAMP_COLOR_STYLES.emerald };
+    if (cat === 'CUSTOM') return { label: shot.custom_stamp || 'Custom Target', style: STAMP_COLOR_STYLES.emerald };
     const found = allStampOptions.find((p) => p.id === cat) || BASE_STAMP_PRESETS[0];
     return { label: found.label, style: found.style };
   }
@@ -1479,46 +1360,62 @@ export default function DroneFlightDeckPage() {
   const packedGearCount = gear.filter((g) => g.status === 'Packed' || g.status === 'Charged' || g.status === 'CHARGED AND PACKED').length;
   const isMasterGo = Boolean(isAirspaceGo && isWeatherGo && q1Target.notam_cleared && allPreFlightChecked);
 
+  function renderDroneIcon(sizeClass = 'h-10 w-10') {
+    if (droneImgError) {
+      return (
+        <div className={`${sizeClass} flex items-center justify-center rounded-xl bg-sky-500/10 border border-sky-400/20 text-xl`}>
+          🚁
+        </div>
+      );
+    }
+    return (
+      <img
+        src="/mavic4pro.png"
+        alt="DJI Mavic 4 Pro"
+        onError={() => setDroneImgError(true)}
+        className={`${sizeClass} rounded-xl object-contain bg-[#0b0f17] p-0.5 ring-1 ring-white/10 shadow-md`}
+      />
+    );
+  }
+
   function renderGearRows() {
     const statusColors = {
-      'CHARGED AND PACKED': 'border-emerald-400 bg-emerald-950/80 text-emerald-200',
-      Packed: 'border-emerald-500/60 bg-emerald-950/60 text-emerald-300',
-      Charged: 'border-sky-500/60 bg-sky-950/60 text-sky-300',
-      CHARGING: 'border-amber-400 bg-amber-950/80 text-amber-200',
-      'Charging Queue': 'border-purple-500/70 bg-purple-950/70 text-purple-200',
-      Storage: 'border-slate-700 bg-slate-800 text-slate-300',
-      'NEEDS CHARGING': 'border-orange-500/80 bg-orange-950/80 text-orange-300',
-      'Needs Format': 'border-red-500/60 bg-red-950/60 text-red-300',
+      'CHARGED AND PACKED': 'border-emerald-400/30 bg-emerald-500/15 text-emerald-200',
+      Packed: 'border-emerald-400/25 bg-emerald-500/10 text-emerald-300',
+      Charged: 'border-sky-400/25 bg-sky-500/10 text-sky-300',
+      CHARGING: 'border-amber-400/30 bg-amber-500/15 text-amber-200',
+      'Charging Queue': 'border-violet-400/30 bg-violet-500/15 text-violet-200',
+      Storage: 'border-white/10 bg-white/5 text-slate-300',
+      'NEEDS CHARGING': 'border-orange-400/30 bg-orange-500/15 text-orange-200',
+      'Needs Format': 'border-rose-400/30 bg-rose-500/15 text-rose-200',
     };
     return gear.map((item) => {
       const badgeText =
         item.status === 'NEEDS CHARGING'
-          ? '⚡ NEEDS CHARGING'
-          : item.status === 'Charging Queue'
-          ? '⏳ Charging Queue'
+          ? 'Needs Charging'
           : item.status === 'CHARGING'
-          ? '🔌 CHARGING'
+          ? 'Charging'
           : item.status === 'CHARGED AND PACKED'
-          ? '✅ CHARGED AND PACKED'
+          ? 'Charged & Packed'
           : item.status;
       return (
         <div
           key={item.id}
           onClick={() => cycleGearStatus(item)}
-          className="flex items-center justify-between rounded-lg border border-slate-800 bg-black px-3 py-2 cursor-pointer hover:border-sky-500/60 transition"
+          className="flex items-center justify-between rounded-xl border border-white/5 bg-slate-950/60 px-3.5 py-2.5 cursor-pointer hover:border-sky-400/30 hover:bg-slate-900/80 transition"
         >
           <div className="min-w-0 pr-2">
-            <span className="text-xs font-bold text-slate-100">{item.item_name}</span>
-            <span className="ml-2 text-[10px] font-mono uppercase text-slate-400">[{item.category}]</span>
+            <span className="text-sm font-medium text-slate-100">{item.item_name}</span>
+            <span className="ml-2 text-xs text-slate-400">{item.category}</span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            <span className={`rounded px-2.5 py-0.5 text-[11px] font-bold border ${statusColors[item.status] || statusColors.Storage}`}>
+            <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium border ${statusColors[item.status] || statusColors.Storage}`}>
               {badgeText}
             </span>
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); handleDeleteGearItem(item.id); }}
-              className="rounded border border-red-500/40 bg-red-950/40 px-2 py-0.5 text-[10px] font-bold text-red-300 hover:bg-red-600 hover:text-white transition"
+              className="rounded-lg px-2 py-1 text-xs text-slate-400 hover:bg-rose-500/15 hover:text-rose-300 transition"
             >
               Remove
             </button>
@@ -1534,239 +1431,388 @@ export default function DroneFlightDeckPage() {
   if (!selectedMissionId) {
     const menuMissions = missionMenuTab === 'archived' ? archivedMissionsList : activeMissionsList;
     return (
-      <div className="min-h-screen bg-black text-slate-100 p-4 sm:p-6 font-sans flex flex-col justify-between">
+      <div className="min-h-screen bg-[#0b0f17] text-slate-100 p-4 sm:p-8 font-sans flex flex-col justify-between">
         <div className="max-w-6xl mx-auto w-full">
-          <header className="mb-6 rounded-xl border border-slate-800 bg-slate-900 p-4 sm:p-5 shadow-lg">
+          <header className="mb-8 rounded-2xl border border-white/10 bg-slate-900/65 backdrop-blur-md p-5 sm:p-6 shadow-2xl shadow-black/30">
             <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <a href="/" className="rounded-lg border border-amber-500/60 bg-black px-3.5 py-2 text-xs sm:text-sm font-bold text-amber-300 transition hover:bg-amber-500 hover:text-black">
-                  ⬅️ Back to Life HQ
+              <div className="flex items-center gap-4">
+                <a
+                  href="/"
+                  className="rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-200 transition hover:bg-white/10 hover:text-white"
+                >
+                  ← Life HQ
                 </a>
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-mono uppercase tracking-widest text-amber-400">FAA PART 107 COMMAND HUB</span>
-                    <span className="rounded bg-black border border-amber-500/60 px-2.5 py-0.5 text-[11px] font-mono font-bold text-amber-300">👨‍✈️ Pilot in Command: Ricardo Ruiz</span>
-                    <span className="rounded bg-black border border-emerald-500/50 px-2 py-0.5 text-[10px] font-mono text-emerald-300">{syncStatus}</span>
-                    <span className="rounded bg-black border border-sky-500/50 px-2 py-0.5 text-[10px] font-mono text-sky-300">📡 {weatherSyncStatus}</span>
-                    <span className="rounded bg-black border border-emerald-400/70 px-2.5 py-0.5 text-[11px] font-mono font-extrabold text-emerald-300">
-                      🕒 {liveLocalTime} • 🌡️ {liveTempF}°F • ☁️ Clouds: {liveCloudCover}% • 🌧️ Precip: {livePrecipProb}%
-                    </span>
+                <div className="flex items-center gap-3.5">
+                  {renderDroneIcon('h-12 w-12 sm:h-14 sm:w-14')}
+                  <div>
+                    <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white leading-tight">
+                      DRONE FLIGHT DECK
+                    </h1>
+                    <p className="text-sm font-medium text-sky-400/90 mt-0.5">
+                      Shoot Menu
+                    </p>
                   </div>
-                  <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white mt-1">
-                    🚁 DRONE SHOOT COMMAND DECK — MISSION MENU
-                  </h1>
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   onClick={() => setShowNewMission(!showNewMission)}
-                  className="rounded-lg border border-sky-400 bg-sky-500 px-4 py-2 text-xs sm:text-sm font-extrabold text-black hover:bg-sky-400 transition shadow"
+                  className="rounded-xl bg-sky-500 px-4 py-2 text-xs sm:text-sm font-semibold text-slate-950 hover:bg-sky-400 transition shadow-lg shadow-sky-500/20"
                 >
                   + Create New Shoot
                 </button>
-                <button
-                  onClick={() => {
-                    const firstActive = activeMissionsList[0] || missions[0];
-                    if (firstActive) { setSelectedMissionId(firstActive.id); setViewMode('all'); }
-                  }}
-                  className="rounded-lg border border-purple-400/60 bg-black px-3.5 py-2 text-xs sm:text-sm font-bold text-purple-300 hover:bg-purple-600 hover:text-white transition"
-                >
-                  🗺️ Open Master All-Shots View
-                </button>
+                {activeMissionsList.length > 0 && (
+                  <button
+                    onClick={() => {
+                      const firstActive = activeMissionsList[0];
+                      if (firstActive) { setSelectedMissionId(firstActive.id); setViewMode('all'); }
+                    }}
+                    className="rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-200 hover:bg-white/10 transition"
+                  >
+                    All Shots View
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setShowHomeGearModal(true)}
-                  className="rounded-lg border border-emerald-500/70 bg-black px-3.5 py-2 text-xs sm:text-sm font-bold text-emerald-300 hover:bg-emerald-500 hover:text-black transition"
+                  className="rounded-xl border border-emerald-400/25 bg-emerald-500/10 px-3.5 py-2 text-xs sm:text-sm font-medium text-emerald-300 hover:bg-emerald-500/20 transition"
                 >
-                  🎒 Gear List ({packedGearCount}/{gear.length})
+                  Gear List ({packedGearCount}/{gear.length})
                 </button>
                 <button
                   type="button"
                   onClick={() => persistAll(missions, shots, gear, deletedMissionIds, deletedShotIds, customStamps, true)}
-                  className="rounded-lg border border-amber-500/60 bg-black px-3 py-2 text-xs font-bold text-amber-300 hover:bg-amber-500 hover:text-black transition"
-                  title="Force-push all shoots, shots, and descriptions to Supabase right now"
+                  className="rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-300 hover:bg-white/10 hover:text-white transition"
+                  title="Force-push all shoots, shots, and descriptions to Supabase"
                 >
-                  ☁️ Sync Now
+                  ☁️ Sync
                 </button>
               </div>
             </div>
 
-            <form onSubmit={handleChangeWeatherCity} className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-3">
-              <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-slate-300">
-                <span className="text-sky-400 font-bold">🌎 Active FAA Region & Weather:</span>
-                <span className="rounded bg-black border border-slate-700 px-2.5 py-1 font-bold text-amber-300">
-                  📍 {weatherLocation.name} ({weatherLocation.airportCode || 'KSAT'})
+            {/* Subtle Status Pill Row */}
+            <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-slate-300 border-t border-white/5 pt-4">
+              <span className="rounded-full bg-white/5 border border-white/10 px-3 py-1 font-medium text-slate-200">
+                PIC: Ricardo Ruiz · Part 107
+              </span>
+              <span className="rounded-full bg-emerald-500/10 border border-emerald-400/20 px-3 py-1 font-medium text-emerald-300">
+                {syncStatus}
+              </span>
+              <span className="rounded-full bg-sky-500/10 border border-sky-400/20 px-3 py-1 font-medium text-sky-300">
+                {weatherSyncStatus}
+              </span>
+              <span className="rounded-full bg-black border border-green-500/60 px-3.5 py-1 font-bold text-[#39ff14] shadow-md shadow-green-500/10">
+                {liveLocalTime} · {liveTempF}°F · Clouds {liveCloudCover}% · Precip {livePrecipProb}%
+              </span>
+            </div>
+
+            {/* Region & Weather Input */}
+            <form onSubmit={handleChangeWeatherCity} className="mt-4 flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                <span>Active Region:</span>
+                <span className="font-medium text-slate-200">
+                  {weatherLocation.name} ({weatherLocation.airportCode || 'KSAT'})
                 </span>
-                <span className="rounded bg-black border border-sky-500/40 px-2.5 py-1 font-bold text-sky-300">
-                  🏛️ FAA: {weatherLocation.faaRegion || 'ASW (Southwest)'}
-                </span>
-                <span className="rounded bg-black border border-emerald-500/60 px-2.5 py-1 font-bold text-emerald-300">
-                  🕒 {liveLocalTime} • 🌡️ {liveTempF}°F • ☁️ Clouds: {liveCloudCover}% • 🌧️ Precip: {livePrecipProb}%
-                </span>
+                <span>·</span>
+                <span className="text-sky-300">FAA {weatherLocation.faaRegion || 'ASW (Southwest)'}</span>
               </div>
-              <div className="flex items-center gap-1.5">
-                <input type="text" placeholder="City, State or Lat,Lon..." value={weatherCityInput} onChange={(e) => setWeatherCityInput(e.target.value)} className="rounded border border-slate-700 bg-black px-2.5 py-1 text-xs text-white w-56" />
-                <button type="submit" className="rounded bg-sky-500 px-2.5 py-1 text-xs font-extrabold text-black hover:bg-sky-400">✈️ Sync Region</button>
-                <button type="button" onClick={handleResetToSatx} className="rounded border border-amber-500/50 bg-black px-2.5 py-1 text-xs font-bold text-amber-300 hover:bg-amber-500 hover:text-black transition">📍 Default SATX</button>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  placeholder="City, State or Lat,Lon"
+                  value={weatherCityInput}
+                  onChange={(e) => setWeatherCityInput(e.target.value)}
+                  className="rounded-xl border border-white/10 bg-slate-950/70 px-3 py-1.5 text-xs text-slate-100 placeholder-slate-500 w-52 focus:border-sky-400/50 focus:outline-none"
+                />
+                <button type="submit" className="rounded-xl bg-white/10 px-3 py-1.5 text-xs font-medium text-slate-100 hover:bg-white/15 transition">
+                  Sync Region
+                </button>
+                <button type="button" onClick={handleResetToSatx} className="rounded-xl border border-white/10 px-3 py-1.5 text-xs text-slate-400 hover:text-slate-200 hover:bg-white/5 transition">
+                  SATX
+                </button>
               </div>
             </form>
 
             {/* 7-DAY FORECAST STRIP ON TOP-LEFT OF SHOOT MENU */}
             {dailyForecast.length > 0 && (
-              <div className="mt-3.5 max-w-4xl rounded-lg border border-slate-800 bg-black p-2.5">
-                <div className="flex items-center justify-between mb-1.5">
-                  <span className="text-[11px] font-mono font-bold uppercase text-sky-400">
-                    📆 7-DAY HIGH / LOW FORECAST ({weatherLocation.name.split(',')[0]})
+              <div className="mt-4 max-w-4xl rounded-xl border border-white/5 bg-slate-950/60 p-3">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-semibold text-slate-300">
+                    7-Day Forecast · {weatherLocation.name.split(',')[0]}
                   </span>
-                  <span className="text-[10px] font-mono text-slate-400">
-                    {weatherLocation.airportCode || 'KSAT'} • FAA {weatherLocation.faaRegion || 'ASW'}
+                  <span className="text-xs text-slate-500">
+                    {weatherLocation.airportCode || 'KSAT'} · FAA {weatherLocation.faaRegion || 'ASW'}
                   </span>
                 </div>
-                <div className="grid grid-cols-7 gap-1.5 text-center">
+                <div className="grid grid-cols-7 gap-2 text-center">
                   {dailyForecast.map((day) => (
-                    <div key={day.date} className="rounded p-1.5 border border-slate-800/80 bg-slate-900/70" title={`${day.date} — Max Wind ${day.windMax} mph / Gusts ${day.gustMax} mph`}>
-                      <span className="block text-[11px] sm:text-xs font-mono font-extrabold text-slate-200 truncate">{day.dayLabel}</span>
-                      <span className="block text-xl sm:text-2xl my-1 leading-none">{getWeatherIcon(day.weatherCode)}</span>
-                      <span className="block text-base sm:text-lg font-black text-amber-300 leading-tight">{day.highF}°</span>
-                      <span className="block text-xs sm:text-sm font-mono font-bold text-sky-300 leading-tight">{day.lowF}°</span>
-                      <span className="block text-[11px] sm:text-xs font-mono font-semibold text-slate-300 mt-0.5">💧{day.precipMax}%</span>
+                    <div
+                      key={day.date}
+                      className="rounded-xl p-2 border border-white/5 bg-slate-900/60 hover:border-white/15 transition"
+                      title={`${day.date} — Max Wind ${day.windMax} mph / Gusts ${day.gustMax} mph`}
+                    >
+                      <span className="block text-[11px] sm:text-xs font-medium text-slate-300 truncate">{day.dayLabel}</span>
+                      <span className="block text-xl sm:text-2xl my-1.5 leading-none">{getWeatherIcon(day.weatherCode)}</span>
+                      <span className="block text-base sm:text-lg font-bold text-amber-200 leading-tight">{day.highF}°</span>
+                      <span className="block text-xs sm:text-sm font-medium text-sky-300/90 leading-tight">{day.lowF}°</span>
+                      <span className="block text-[11px] sm:text-xs text-slate-400 mt-0.5">💧 {day.precipMax}%</span>
                     </div>
                   ))}
                 </div>
               </div>
             )}
 
+            {/* NEW SHOOT FORM */}
             {showNewMission && (
-              <form onSubmit={handleCreateMission} className="mt-4 grid grid-cols-1 sm:grid-cols-12 gap-2.5 rounded-lg border border-sky-500/50 bg-black p-3.5">
-                <input type="text" placeholder="Shoot / Route Title (e.g. Botanical Gardens)" value={newMissionTitle} onChange={(e) => setNewMissionTitle(e.target.value)} className="sm:col-span-3 rounded border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white" required />
-                <input type="text" placeholder="Client (e.g. Encima Media / VIA)" value={newMissionClient} onChange={(e) => setNewMissionClient(e.target.value)} className="sm:col-span-2 rounded border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white" />
+              <form onSubmit={handleCreateMission} className="mt-4 grid grid-cols-1 sm:grid-cols-12 gap-2.5 rounded-xl border border-sky-400/25 bg-slate-950/80 p-4">
+                <input
+                  type="text"
+                  placeholder="Shoot Title"
+                  value={newMissionTitle}
+                  onChange={(e) => setNewMissionTitle(e.target.value)}
+                  className="sm:col-span-3 rounded-xl border border-white/10 bg-slate-900/80 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-sky-400/60 focus:outline-none"
+                  required
+                />
+                <input
+                  type="text"
+                  placeholder="Client"
+                  value={newMissionClient}
+                  onChange={(e) => setNewMissionClient(e.target.value)}
+                  className="sm:col-span-2 rounded-xl border border-white/10 bg-slate-900/80 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-sky-400/60 focus:outline-none"
+                />
                 <div className="sm:col-span-2">
-                  <input type="date" value={newMissionDate} onChange={(e) => setNewMissionDate(e.target.value)} className="w-full rounded border border-amber-500/60 bg-slate-900 px-3 py-2 text-xs text-amber-300 font-bold [color-scheme:dark]" />
+                  <input
+                    type="date"
+                    value={newMissionDate}
+                    onChange={(e) => setNewMissionDate(e.target.value)}
+                    className="w-full rounded-xl border border-white/10 bg-slate-900/80 px-3 py-2 text-xs text-slate-200 [color-scheme:dark] focus:border-sky-400/60 focus:outline-none"
+                  />
                 </div>
-                <input type="text" placeholder="Anchor Address, City, or Lat,Lon" value={newMissionAddress} onChange={(e) => setNewMissionAddress(e.target.value)} className="sm:col-span-3 rounded border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white" required />
-                <button type="submit" className="sm:col-span-2 rounded bg-emerald-500 px-4 py-2 text-xs font-extrabold text-black hover:bg-emerald-400">🚀 Create & Scan</button>
+                <input
+                  type="text"
+                  placeholder="Location Address, City, or Lat,Lon"
+                  value={newMissionAddress}
+                  onChange={(e) => setNewMissionAddress(e.target.value)}
+                  className="sm:col-span-3 rounded-xl border border-white/10 bg-slate-900/80 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-sky-400/60 focus:outline-none"
+                  required
+                />
+                <button
+                  type="submit"
+                  className="sm:col-span-2 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400 transition"
+                >
+                  Create & Scan
+                </button>
               </form>
             )}
           </header>
 
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <button onClick={() => setMissionMenuTab('active')} className={`rounded-lg px-4 py-2 text-xs sm:text-sm font-extrabold border transition ${missionMenuTab === 'active' ? 'border-sky-400 bg-sky-500 text-black shadow' : 'border-slate-800 bg-slate-900 text-slate-300 hover:border-sky-500/50'}`}>
-                📂 Active Shoots ({activeMissionsList.length})
+          {/* TABS */}
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+            <div className="inline-flex items-center gap-1 rounded-xl border border-white/10 bg-slate-900/60 p-1">
+              <button
+                onClick={() => setMissionMenuTab('active')}
+                className={`rounded-lg px-4 py-1.5 text-xs sm:text-sm font-medium transition ${
+                  missionMenuTab === 'active'
+                    ? 'bg-sky-500/20 text-sky-200 border border-sky-400/30'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Active Shoots ({activeMissionsList.length})
               </button>
-              <button onClick={() => setMissionMenuTab('archived')} className={`rounded-lg px-4 py-2 text-xs sm:text-sm font-extrabold border transition ${missionMenuTab === 'archived' ? 'border-amber-400 bg-amber-500 text-black shadow' : 'border-slate-800 bg-slate-900 text-slate-300 hover:border-amber-500/50'}`}>
-                🗄️ Archived Shoots ({archivedMissionsList.length})
+              <button
+                onClick={() => setMissionMenuTab('archived')}
+                className={`rounded-lg px-4 py-1.5 text-xs sm:text-sm font-medium transition ${
+                  missionMenuTab === 'archived'
+                    ? 'bg-amber-500/20 text-amber-200 border border-amber-400/30'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Archived ({archivedMissionsList.length})
               </button>
             </div>
-            <div className="flex items-center gap-3">
-              {deletedMissionIds.length > 0 && missionMenuTab === 'archived' && (
-                <button onClick={handleRestoreViaDefaults} className="rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-mono text-slate-300 hover:border-sky-400 hover:text-sky-300 transition">
-                  ↺ Restore Default VIA Templates
+            <span className="text-xs text-slate-400">
+              Gear Ready: {packedGearCount}/{gear.length} items
+            </span>
+          </div>
+
+          {/* EMPTY STATE OR SHOOT CARDS */}
+          {menuMissions.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-white/15 bg-slate-900/40 p-12 text-center">
+              <div className="mx-auto mb-3 flex justify-center">
+                {renderDroneIcon('h-14 w-14 opacity-80')}
+              </div>
+              <h3 className="text-base font-semibold text-slate-100">
+                {missionMenuTab === 'archived' ? 'No archived shoots yet' : 'No active shoots yet'}
+              </h3>
+              <p className="mt-1 text-sm text-slate-400 max-w-md mx-auto">
+                {missionMenuTab === 'archived'
+                  ? 'Completed shoots you archive will show up here for reference.'
+                  : 'Create your first shoot to scan FAA airspace, pull local weather, and organize your shot list.'}
+              </p>
+              {missionMenuTab === 'active' && (
+                <button
+                  onClick={() => setShowNewMission(true)}
+                  className="mt-5 rounded-xl bg-sky-500 px-5 py-2.5 text-sm font-semibold text-slate-950 hover:bg-sky-400 transition shadow-lg shadow-sky-500/20"
+                >
+                  + Create New Shoot
                 </button>
               )}
-              <span className="text-xs font-mono text-slate-400">Gear Ready: {packedGearCount}/{gear.length} Items</span>
             </div>
-          </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {menuMissions.map((m) => {
+                const missionStops = shots.filter((s) => s.mission_id === m.id);
+                const capturedCount = missionStops.filter((s) => s.is_captured).length;
+                const droneReqCount = missionStops.filter((s) => getShotCategory(s) === 'DRONE').length;
+                const isEditingThisShoot = editingMissionId === m.id;
+                return (
+                  <div
+                    key={m.id}
+                    onClick={() => { if (isEditingThisShoot) return; setSelectedMissionId(m.id); setSelectedStopId(null); setViewMode('route'); }}
+                    className="group rounded-2xl border border-white/10 bg-slate-900/65 backdrop-blur-sm p-5 cursor-pointer hover:border-sky-400/40 hover:bg-slate-900/90 transition shadow-lg shadow-black/20 flex flex-col justify-between"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-3">
+                        <span className="rounded-full bg-sky-500/10 border border-sky-400/20 px-2.5 py-0.5 text-[11px] font-medium text-sky-300">
+                          {m.client_name || 'Commercial Shoot'}
+                        </span>
+                        <div className="flex items-center gap-1">
+                          <span className="rounded-full bg-white/5 border border-white/10 px-2 py-0.5 text-[11px] text-slate-300">
+                            Class {m.airspace_class || 'G'} · {m.grid_ceiling_ft ?? 400}ft
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => (isEditingThisShoot ? (e.stopPropagation(), setEditingMissionId(null)) : startEditingMission(m, e))}
+                            className="rounded-lg px-2 py-1 text-xs text-slate-400 hover:bg-white/10 hover:text-white transition"
+                          >
+                            {isEditingThisShoot ? 'Cancel' : 'Edit'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => toggleArchiveMission(m.id, e)}
+                            className="rounded-lg px-2 py-1 text-xs text-slate-400 hover:bg-amber-500/15 hover:text-amber-300 transition"
+                          >
+                            {m.is_archived ? 'Restore' : 'Archive'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => handleDeleteMission(m.id, e)}
+                            className="rounded-lg px-1.5 py-1 text-xs text-slate-500 hover:bg-rose-500/15 hover:text-rose-300 transition"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {menuMissions.map((m) => {
-              const missionStops = shots.filter((s) => s.mission_id === m.id);
-              const capturedCount = missionStops.filter((s) => s.is_captured).length;
-              const droneReqCount = missionStops.filter((s) => getShotCategory(s) === 'DRONE').length;
-              const isEditingThisShoot = editingMissionId === m.id;
-              return (
-                <div
-                  key={m.id}
-                  onClick={() => { if (isEditingThisShoot) return; setSelectedMissionId(m.id); setSelectedStopId(null); setViewMode('route'); }}
-                  className="group rounded-xl border border-slate-800 bg-slate-900 p-4 cursor-pointer hover:border-sky-400 transition shadow-md flex flex-col justify-between"
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2 mb-2">
-                      <span className="rounded bg-black border border-sky-500/40 px-2.5 py-0.5 text-[10px] font-mono font-bold uppercase text-sky-300">{m.client_name || 'Commercial Shoot'}</span>
-                      <div className="flex items-center gap-1.5">
-                        <span className="rounded bg-black border border-slate-700 px-2 py-0.5 text-[10px] font-mono font-bold text-amber-300">Class {m.airspace_class || 'G'} • {m.grid_ceiling_ft ?? 400}ft</span>
-                        <button type="button" onClick={(e) => (isEditingThisShoot ? (e.stopPropagation(), setEditingMissionId(null)) : startEditingMission(m, e))} className={`rounded border px-2 py-0.5 text-[10px] font-bold transition ${isEditingThisShoot ? 'border-sky-400 bg-sky-500 text-black' : 'border-slate-700 bg-black text-slate-300 hover:border-sky-400 hover:text-sky-300'}`}>
-                          {isEditingThisShoot ? '✖' : '✏️ Edit'}
-                        </button>
-                        <button type="button" onClick={(e) => toggleArchiveMission(m.id, e)} className="rounded border border-amber-500/40 bg-black px-2 py-0.5 text-[10px] font-bold text-amber-300 hover:bg-amber-500 hover:text-black transition">
-                          {m.is_archived ? '♻️ Restore' : '🗄️ Archive'}
-                        </button>
-                        <button type="button" onClick={(e) => handleDeleteMission(m.id, e)} className="rounded px-1.5 py-0.5 text-xs text-slate-500 hover:bg-red-950 hover:text-red-300">✕</button>
+                      {!isEditingThisShoot ? (
+                        <>
+                          <h3 className="text-base font-semibold text-white group-hover:text-sky-300 transition">
+                            {m.title}
+                          </h3>
+                          <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                            <span className="truncate">{m.location_address || weatherLocation.name}</span>
+                            {m.shoot_date && (
+                              <span className="rounded-full bg-amber-500/10 border border-amber-400/20 px-2 py-0.5 text-[11px] text-amber-200">
+                                {m.shoot_date}
+                              </span>
+                            )}
+                          </div>
+                        </>
+                      ) : (
+                        <div className="mt-2 space-y-2 rounded-xl border border-white/10 bg-slate-950/80 p-3" onClick={(e) => e.stopPropagation()}>
+                          <input
+                            type="text"
+                            placeholder="Shoot Title"
+                            value={editMissionDraft.title}
+                            onChange={(e) => setEditMissionDraft((p) => ({ ...p, title: e.target.value }))}
+                            className="w-full rounded-lg border border-white/10 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
+                          />
+                          <div className="grid grid-cols-2 gap-2">
+                            <input
+                              type="text"
+                              placeholder="Client"
+                              value={editMissionDraft.client_name}
+                              onChange={(e) => setEditMissionDraft((p) => ({ ...p, client_name: e.target.value }))}
+                              className="w-full rounded-lg border border-white/10 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
+                            />
+                            <input
+                              type="date"
+                              value={editMissionDraft.shoot_date}
+                              onChange={(e) => setEditMissionDraft((p) => ({ ...p, shoot_date: e.target.value }))}
+                              className="w-full rounded-lg border border-white/10 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-200 [color-scheme:dark]"
+                            />
+                          </div>
+                          <input
+                            type="text"
+                            placeholder="Location Address"
+                            value={editMissionDraft.location_address}
+                            onChange={(e) => setEditMissionDraft((p) => ({ ...p, location_address: e.target.value }))}
+                            className="w-full rounded-lg border border-white/10 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
+                          />
+                          <div className="flex justify-end gap-1.5 pt-1">
+                            <button type="button" onClick={(e) => { e.stopPropagation(); setEditingMissionId(null); }} className="rounded-lg px-2.5 py-1 text-xs text-slate-400 hover:text-white">Cancel</button>
+                            <button type="button" onClick={(e) => saveEditedMission(m.id, e)} className="rounded-lg bg-emerald-500 px-3 py-1 text-xs font-semibold text-slate-950">Save</button>
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="mt-4 flex flex-wrap gap-1.5 text-xs">
+                        <span className="rounded-lg bg-white/5 px-2.5 py-1 text-slate-300">
+                          {missionStops.length} Shots ({capturedCount} Done)
+                        </span>
+                        {droneReqCount > 0 && (
+                          <span className="rounded-lg bg-rose-500/10 px-2.5 py-1 text-rose-200">
+                            {droneReqCount} Drone
+                          </span>
+                        )}
+                        <span className={`rounded-lg px-2.5 py-1 ${m.laanc_status === 'Approved' || m.laanc_status === 'Not Needed' ? 'bg-emerald-500/10 text-emerald-300' : 'bg-amber-500/10 text-amber-200'}`}>
+                          LAANC: {m.laanc_status}
+                        </span>
                       </div>
                     </div>
 
-                    {!isEditingThisShoot ? (
-                      <>
-                        <h3 className="text-base font-extrabold text-white group-hover:text-amber-300 transition">📍 {m.title}</h3>
-                        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs font-mono text-slate-300">
-                          <span className="truncate">Anchor: {m.location_address || weatherLocation.name}</span>
-                          {m.shoot_date ? (
-                            <span className="rounded bg-black border border-amber-500/50 px-2 py-0.5 text-[10px] font-bold text-amber-300">📅 {m.shoot_date}</span>
-                          ) : (
-                            <span className="rounded bg-black border border-slate-800 px-2 py-0.5 text-[10px] text-slate-500">📅 No Date Set</span>
-                          )}
-                        </div>
-                      </>
-                    ) : (
-                      <div className="mt-2 space-y-2 rounded-lg border border-sky-500/50 bg-black p-2.5" onClick={(e) => e.stopPropagation()}>
-                        <input type="text" value={editMissionDraft.title} onChange={(e) => setEditMissionDraft((p) => ({ ...p, title: e.target.value }))} className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-white" />
-                        <div className="grid grid-cols-2 gap-2">
-                          <input type="text" value={editMissionDraft.client_name} onChange={(e) => setEditMissionDraft((p) => ({ ...p, client_name: e.target.value }))} className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-white" />
-                          <input type="date" value={editMissionDraft.shoot_date} onChange={(e) => setEditMissionDraft((p) => ({ ...p, shoot_date: e.target.value }))} className="w-full rounded border border-amber-500/60 bg-slate-900 px-2 py-1 text-xs font-bold text-amber-300 [color-scheme:dark]" />
-                        </div>
-                        <input type="text" value={editMissionDraft.location_address} onChange={(e) => setEditMissionDraft((p) => ({ ...p, location_address: e.target.value }))} className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-white" />
-                        <div className="flex justify-end gap-1.5">
-                          <button type="button" onClick={(e) => { e.stopPropagation(); setEditingMissionId(null); }} className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-slate-300">Cancel</button>
-                          <button type="button" onClick={(e) => saveEditedMission(m.id, e)} className="rounded bg-emerald-500 px-2.5 py-1 text-[11px] font-extrabold text-black">💾 Save Shoot</button>
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="mt-3 flex flex-wrap gap-2 text-[11px] font-mono">
-                      <span className="rounded bg-black px-2 py-1 text-slate-300 border border-slate-800">📋 {missionStops.length} Shots ({capturedCount} Captured)</span>
-                      <span className="rounded bg-black px-2 py-1 text-red-300 border border-red-900/50">🚁 {droneReqCount} Drone Targets</span>
-                      <span className={`rounded bg-black px-2 py-1 border ${m.laanc_status === 'Approved' || m.laanc_status === 'Not Needed' ? 'text-emerald-300 border-emerald-800/60' : 'text-amber-300 border-amber-800/60'}`}>LAANC: {m.laanc_status}</span>
+                    <div className="mt-5 pt-3 border-t border-white/5 flex items-center justify-between">
+                      <span className="text-xs text-slate-500">{m.controlling_airport || 'KSAT'} · {m.faa_region || 'ASW'}</span>
+                      <span className="text-xs font-semibold text-sky-400 group-hover:translate-x-0.5 transition">
+                        Open Deck →
+                      </span>
                     </div>
                   </div>
-                  <div className="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between">
-                    <span className="text-[11px] font-mono text-slate-400">{m.controlling_airport || 'KSAT'} • FAA: {m.faa_region || 'ASW (Southwest)'}</span>
-                    <span className="rounded-lg bg-sky-500 px-3 py-1 text-xs font-extrabold text-black group-hover:bg-amber-400 transition">🎯 Open Shoot Deck →</span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* HOME MENU GEAR LIST MODAL */}
         {showHomeGearModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={() => setShowHomeGearModal(false)}>
-            <div className="w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-xl border border-emerald-500/60 bg-slate-900 p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-md" onClick={() => setShowHomeGearModal(false)}>
+            <div className="w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-2xl border border-white/10 bg-slate-900/95 p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-4">
                 <div>
-                  <h2 className="text-sm font-mono font-bold uppercase tracking-wider text-emerald-400">🎒 MULTI-RIG GEAR & POWER MATRIX</h2>
-                  <span className="text-xs font-mono text-slate-400">{packedGearCount}/{gear.length} Ready (Click any item to cycle status)</span>
+                  <h2 className="text-base font-semibold text-white">Gear & Power Matrix</h2>
+                  <p className="text-xs text-slate-400 mt-0.5">{packedGearCount}/{gear.length} ready — click any item to cycle status</p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <button type="button" onClick={handleResetGearToDefaults} className="rounded-md border border-amber-500/50 bg-black px-2.5 py-1 text-xs font-bold text-amber-300 hover:bg-amber-500 hover:text-black transition">↺ Reset Gear</button>
-                  <button type="button" onClick={() => setShowHomeGearModal(false)} className="rounded-md border border-slate-700 bg-black px-2.5 py-1 text-xs font-bold text-slate-300 hover:text-white">✕ Close</button>
+                  <button type="button" onClick={handleResetGearToDefaults} className="rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-slate-300 hover:bg-white/10 transition">Reset Defaults</button>
+                  <button type="button" onClick={() => setShowHomeGearModal(false)} className="rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white">Close</button>
                 </div>
               </div>
-              <form onSubmit={handleAddGearItem} className="mt-3 flex gap-1.5 rounded-lg border border-slate-800 bg-black p-2">
-                <input type="text" placeholder="New gear item name..." value={newGearName} onChange={(e) => setNewGearName(e.target.value)} className="flex-1 rounded border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-white" required />
-                <select value={newGearCategory} onChange={(e) => setNewGearCategory(e.target.value)} className="rounded border border-slate-800 bg-slate-900 px-2 py-1.5 text-xs text-slate-300">
+              <form onSubmit={handleAddGearItem} className="mt-4 flex gap-2">
+                <input type="text" placeholder="Add gear item..." value={newGearName} onChange={(e) => setNewGearName(e.target.value)} className="flex-1 rounded-xl border border-white/10 bg-slate-950/70 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-sky-400/50 focus:outline-none" required />
+                <select value={newGearCategory} onChange={(e) => setNewGearCategory(e.target.value)} className="rounded-xl border border-white/10 bg-slate-950/70 px-3 py-2 text-xs text-slate-300 focus:outline-none">
                   <option value="Airframe">Airframe</option><option value="Battery">Battery</option><option value="Controller">Controller</option><option value="Power">Power</option><option value="Optics">Optics</option><option value="Media">Media</option><option value="Safety">Safety</option><option value="Compliance">Compliance</option>
                 </select>
-                <button type="submit" className="rounded bg-emerald-500 px-3 py-1.5 text-xs font-extrabold text-black hover:bg-emerald-400">+ Add Gear</button>
+                <button type="submit" className="rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400 transition">Add</button>
               </form>
-              <div className="mt-3 space-y-1.5">{renderGearRows()}</div>
+              <div className="mt-4 space-y-2">{renderGearRows()}</div>
             </div>
           </div>
         )}
 
-        <footer className="mt-10 border-t border-slate-800 pt-4 text-center">
-          <p className="text-xs font-mono font-bold tracking-[0.25em] text-sky-400 uppercase">RICH RUIZ TECHNOLOGIES</p>
+        <footer className="mt-12 border-t border-white/5 pt-5 text-center">
+          <p className="text-xs font-medium tracking-[0.2em] text-slate-500 uppercase">Rich Ruiz Technologies</p>
         </footer>
       </div>
     );
@@ -1776,22 +1822,24 @@ export default function DroneFlightDeckPage() {
   // 4+1 QUADRANT SHOOT COMMAND DECK VIEW
   // ============================================================================
   return (
-    <div className="min-h-screen bg-black text-slate-100 p-3 sm:p-5 font-sans flex flex-col justify-between">
-      <div>
-        <header className="mb-4 rounded-xl border border-slate-800 bg-slate-900 p-3.5 shadow-lg">
+    <div className="min-h-screen bg-[#0b0f17] text-slate-100 p-3 sm:p-6 font-sans flex flex-col justify-between">
+      <div className="max-w-[1600px] mx-auto w-full">
+        <header className="mb-5 rounded-2xl border border-white/10 bg-slate-900/65 backdrop-blur-md p-4 shadow-xl shadow-black/25">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <a href="/" className="rounded-lg border border-amber-500/60 bg-black px-3 py-1.5 text-xs sm:text-sm font-bold text-amber-300 transition hover:bg-amber-500 hover:text-black">⬅️ Back to Life HQ</a>
-              <button onClick={() => { setSelectedMissionId(null); setSelectedStopId(null); }} className="rounded-lg border border-sky-400/60 bg-black px-3 py-1.5 text-xs sm:text-sm font-bold text-sky-300 transition hover:bg-sky-500 hover:text-black">📂 Shoot Menu</button>
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-mono uppercase tracking-widest text-amber-400">FAA PART 107 FLIGHT DECK</span>
-                  <span className="rounded bg-black border border-amber-500/60 px-2.5 py-0.5 text-[11px] font-mono font-bold text-amber-300">👨‍✈️ Pilot in Command: Ricardo Ruiz</span>
-                  <span className="rounded bg-black border border-emerald-600/50 px-2 py-0.5 text-[10px] font-mono text-emerald-300">{syncStatus}</span>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 mt-0.5">
-                  <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-white">🚁 {activeMission?.title || 'DRONE SHOOT COMMAND'}</h1>
-                  {activeMission?.shoot_date && <span className="rounded bg-black border border-amber-500/50 px-2 py-0.5 text-xs font-mono font-bold text-amber-300">📅 {activeMission.shoot_date}</span>}
+            <div className="flex items-center gap-3">
+              <a href="/" className="rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-white/10 hover:text-white">← Life HQ</a>
+              <button onClick={() => { setSelectedMissionId(null); setSelectedStopId(null); }} className="rounded-xl border border-sky-400/25 bg-sky-500/10 px-3 py-1.5 text-xs font-medium text-sky-300 transition hover:bg-sky-500/20">Shoot Menu</button>
+              <div className="flex items-center gap-3 ml-1">
+                {renderDroneIcon('h-10 w-10')}
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-semibold tracking-wider text-sky-400 uppercase">DRONE FLIGHT DECK</span>
+                    <span className="rounded-full bg-emerald-500/10 border border-emerald-400/20 px-2.5 py-0.5 text-[11px] text-emerald-300">{syncStatus}</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                    <h1 className="text-base sm:text-lg font-bold tracking-tight text-white">{activeMission?.title || 'Shoot Command'}</h1>
+                    {activeMission?.shoot_date && <span className="rounded-full bg-amber-500/10 border border-amber-400/20 px-2.5 py-0.5 text-xs text-amber-200">{activeMission.shoot_date}</span>}
+                  </div>
                 </div>
               </div>
             </div>
@@ -1800,7 +1848,7 @@ export default function DroneFlightDeckPage() {
               <button
                 type="button"
                 onClick={() => persistAll(missions, shots, gear, deletedMissionIds, deletedShotIds, customStamps, true)}
-                className="rounded-lg border border-emerald-500/60 bg-black px-3 py-2 text-xs font-bold text-emerald-300 hover:bg-emerald-500 hover:text-black transition"
+                className="rounded-xl border border-emerald-400/25 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20 transition"
                 title="Force-push all changes to Supabase immediately"
               >
                 ☁️ Sync to Phone
@@ -1809,11 +1857,11 @@ export default function DroneFlightDeckPage() {
                 type="button"
                 onClick={() => {
                   const raw = localStorage.getItem(MASTER_STORAGE_KEY);
-                  if (raw) { navigator.clipboard.writeText(raw); alert('✅ Copied! Text or email this to your phone, then tap Paste on your phone.'); }
+                  if (raw) { navigator.clipboard.writeText(raw); alert('Copied! Send this to your phone, then tap Paste Data.'); }
                 }}
-                className="rounded-lg border border-sky-500/60 bg-black px-2.5 py-2 text-xs font-bold text-sky-300 hover:bg-sky-500 hover:text-black transition"
+                className="rounded-xl border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:bg-white/10 transition"
               >
-                📋 Copy Data
+                Copy Data
               </button>
               <button
                 type="button"
@@ -1827,115 +1875,115 @@ export default function DroneFlightDeckPage() {
                       setCustomStamps(clean.customStamps || []);
                       setDeletedMissionIds(clean.deletedMissionIds); setDeletedShotIds(clean.deletedShotIds);
                       localStorage.setItem(MASTER_STORAGE_KEY, JSON.stringify(clean));
-                      alert('✅ Loaded all shoots & shot descriptions onto this device!');
+                      alert('Loaded all shoots & shot descriptions onto this device.');
                     }
-                  } catch (e) { alert('❌ Invalid data pasted.'); }
+                  } catch (e) { alert('Invalid data pasted.'); }
                 }}
-                className="rounded-lg border border-purple-500/60 bg-black px-2.5 py-2 text-xs font-bold text-purple-300 hover:bg-purple-500 hover:text-white transition"
+                className="rounded-xl border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:bg-white/10 transition"
               >
-                📥 Paste Data
+                Paste Data
               </button>
               {activeMission && (
-                <button onClick={(e) => (editingMissionId === activeMission.id ? setEditingMissionId(null) : startEditingMission(activeMission, e))} className="rounded-lg border border-slate-700 bg-black px-3 py-2 text-xs font-bold text-slate-200 hover:border-sky-400 hover:text-sky-300 transition">
-                  {editingMissionId === activeMission.id ? '✖ Close Edit' : '✏️ Edit Shoot'}
+                <button onClick={(e) => (editingMissionId === activeMission.id ? setEditingMissionId(null) : startEditingMission(activeMission, e))} className="rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/10 transition">
+                  {editingMissionId === activeMission.id ? 'Close Edit' : 'Edit Shoot'}
                 </button>
               )}
               {activeMission && (
-                <button onClick={() => toggleArchiveMission(activeMission.id)} className="rounded-lg border border-amber-500/60 bg-black px-3 py-2 text-xs font-bold text-amber-300 hover:bg-amber-500 hover:text-black transition">
-                  {activeMission.is_archived ? '♻️ Restore Shoot' : '🗄️ Archive Shoot'}
+                <button onClick={() => toggleArchiveMission(activeMission.id)} className="rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-amber-200 hover:bg-amber-500/15 transition">
+                  {activeMission.is_archived ? 'Restore' : 'Archive'}
                 </button>
               )}
-              <button onClick={() => setShowPreFlightModal(true)} className={`rounded-lg border px-3 py-2 text-xs font-extrabold transition ${allPreFlightChecked ? 'border-emerald-400 bg-emerald-500 text-black' : 'border-amber-400 bg-black text-amber-300 hover:bg-amber-500 hover:text-black'}`}>
-                🛡️ Pre-Flight ({preFlightChecks.filter((c) => c.checked).length}/{preFlightChecks.length})
+              <button onClick={() => setShowPreFlightModal(true)} className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${allPreFlightChecked ? 'border-emerald-400/40 bg-emerald-500/20 text-emerald-200' : 'border-amber-400/30 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20'}`}>
+                Pre-Flight ({preFlightChecks.filter((c) => c.checked).length}/{preFlightChecks.length})
               </button>
-              <div className={`rounded-lg px-3.5 py-2 text-xs font-black uppercase tracking-wider border ${isMasterGo ? 'border-emerald-500 bg-black text-emerald-300' : 'border-amber-500 bg-black text-amber-300'}`}>
-                {isMasterGo ? '🟢 GO FOR LAUNCH' : '🟡 PRE-FLIGHT PENDING'}
+              <div className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold border ${isMasterGo ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200' : 'border-amber-400/30 bg-amber-500/10 text-amber-200'}`}>
+                {isMasterGo ? 'Go for Launch' : 'Pre-Flight Pending'}
               </div>
             </div>
           </div>
 
           {activeMission && editingMissionId === activeMission.id && (
-            <form onSubmit={(e) => saveEditedMission(activeMission.id, e)} className="mt-3 grid grid-cols-1 sm:grid-cols-12 gap-2 rounded-lg border border-amber-500/60 bg-black p-3">
-              <input type="text" value={editMissionDraft.title} onChange={(e) => setEditMissionDraft((p) => ({ ...p, title: e.target.value }))} className="sm:col-span-3 rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-white" required />
-              <input type="text" value={editMissionDraft.client_name} onChange={(e) => setEditMissionDraft((p) => ({ ...p, client_name: e.target.value }))} className="sm:col-span-2 rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-white" />
-              <input type="date" value={editMissionDraft.shoot_date} onChange={(e) => setEditMissionDraft((p) => ({ ...p, shoot_date: e.target.value }))} className="sm:col-span-2 rounded border border-amber-500/60 bg-slate-900 px-2.5 py-1 text-xs font-bold text-amber-300 [color-scheme:dark]" />
-              <input type="text" value={editMissionDraft.location_address} onChange={(e) => setEditMissionDraft((p) => ({ ...p, location_address: e.target.value }))} className="sm:col-span-3 rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-white" />
-              <button type="submit" className="sm:col-span-2 rounded bg-emerald-500 px-3 py-1.5 text-xs font-extrabold text-black hover:bg-emerald-400">💾 Save Shoot</button>
+            <form onSubmit={(e) => saveEditedMission(activeMission.id, e)} className="mt-3 grid grid-cols-1 sm:grid-cols-12 gap-2 rounded-xl border border-white/10 bg-slate-950/70 p-3">
+              <input type="text" placeholder="Shoot Title" value={editMissionDraft.title} onChange={(e) => setEditMissionDraft((p) => ({ ...p, title: e.target.value }))} className="sm:col-span-3 rounded-lg border border-white/10 bg-slate-900 px-2.5 py-1.5 text-xs text-white" required />
+              <input type="text" placeholder="Client" value={editMissionDraft.client_name} onChange={(e) => setEditMissionDraft((p) => ({ ...p, client_name: e.target.value }))} className="sm:col-span-2 rounded-lg border border-white/10 bg-slate-900 px-2.5 py-1.5 text-xs text-white" />
+              <input type="date" value={editMissionDraft.shoot_date} onChange={(e) => setEditMissionDraft((p) => ({ ...p, shoot_date: e.target.value }))} className="sm:col-span-2 rounded-lg border border-white/10 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-200 [color-scheme:dark]" />
+              <input type="text" placeholder="Location Address" value={editMissionDraft.location_address} onChange={(e) => setEditMissionDraft((p) => ({ ...p, location_address: e.target.value }))} className="sm:col-span-3 rounded-lg border border-white/10 bg-slate-900 px-2.5 py-1.5 text-xs text-white" />
+              <button type="submit" className="sm:col-span-2 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400">Save Shoot</button>
             </form>
           )}
 
-          <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-slate-800 pt-2.5">
-            <span className="text-[11px] font-mono uppercase text-slate-400 mr-1">Active Shoots:</span>
+          <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-white/5 pt-3">
+            <span className="text-xs text-slate-500 mr-1">Active Shoots:</span>
             {activeMissionsList.map((m) => (
               <button
                 key={m.id}
                 onClick={() => { setSelectedMissionId(m.id); setSelectedStopId(null); setViewMode('route'); }}
-                className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${activeMission?.id === m.id && viewMode === 'route' ? 'bg-amber-500 text-black font-bold shadow' : 'bg-black border border-slate-800 text-slate-300 hover:border-sky-400'}`}
+                className={`rounded-lg px-3 py-1 text-xs font-medium transition ${activeMission?.id === m.id && viewMode === 'route' ? 'bg-sky-500/20 text-sky-200 border border-sky-400/30' : 'bg-white/5 border border-white/5 text-slate-300 hover:bg-white/10'}`}
               >
                 {m.title}
               </button>
             ))}
-            <button onClick={() => setViewMode(viewMode === 'all' ? 'route' : 'all')} className={`ml-auto rounded-md px-3 py-1 text-xs font-bold border transition ${viewMode === 'all' ? 'border-purple-400 bg-purple-600 text-white shadow-md' : 'border-purple-500/50 bg-black text-purple-300 hover:bg-purple-900/50'}`}>
-              🗺️ {viewMode === 'all' ? 'Viewing All Active Shots' : 'Master All Shots View'}
+            <button onClick={() => setViewMode(viewMode === 'all' ? 'route' : 'all')} className={`ml-auto rounded-lg px-3 py-1 text-xs font-medium border transition ${viewMode === 'all' ? 'border-violet-400/40 bg-violet-500/20 text-violet-200' : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'}`}>
+              {viewMode === 'all' ? 'Viewing All Active Shots' : 'All Shots View'}
             </button>
           </div>
         </header>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* QUADRANT 1 */}
           {activeMission && (
-            <section className={`order-1 lg:col-span-5 lg:col-start-1 lg:row-start-1 rounded-xl border p-4 shadow transition ${q1Target.isStop ? 'border-amber-500/70 bg-slate-900' : 'border-slate-800 bg-slate-900'}`}>
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <section className={`order-1 lg:col-span-5 lg:col-start-1 lg:row-start-1 rounded-2xl border p-5 shadow-xl shadow-black/20 backdrop-blur-sm transition ${q1Target.isStop ? 'border-sky-400/35 bg-slate-900/75' : 'border-white/10 bg-slate-900/65'}`}>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <div>
-                  <h2 className="text-xs font-mono font-bold uppercase tracking-wider text-amber-400">Q1 // AIRSPACE, FAA REGION, LIVE WEATHER & NOTAMs</h2>
-                  <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                    <span className="text-[10px] font-mono text-emerald-300">📡 {weatherSyncStatus}</span>
+                  <h2 className="text-xs font-semibold uppercase tracking-wider text-sky-400">Airspace, Weather & NOTAMs</h2>
+                  <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-slate-300">
+                    <span className="text-slate-400">{weatherSyncStatus}</span>
                     {matchedShootForecast ? (
-                      <span className="rounded bg-black border border-purple-400/70 px-2 py-0.5 text-[11px] font-mono font-extrabold text-purple-200">
-                        📅 FORECAST ({matchedShootForecast.dayLabel}): {getWeatherIcon(matchedShootForecast.weatherCode)} H:{matchedShootForecast.highF}° / L:{matchedShootForecast.lowF}°F • 🌧️ {matchedShootForecast.precipMax}%
+                      <span className="rounded-full bg-violet-500/15 border border-violet-400/25 px-2.5 py-0.5 text-violet-200">
+                        {matchedShootForecast.dayLabel}: {getWeatherIcon(matchedShootForecast.weatherCode)} {matchedShootForecast.highF}° / {matchedShootForecast.lowF}° · 💧 {matchedShootForecast.precipMax}%
                       </span>
                     ) : (
-                      <span className="rounded bg-black border border-amber-500/50 px-2 py-0.5 text-[11px] font-mono font-extrabold text-amber-300">
-                        🕒 {liveLocalTime} • 🌡️ {liveTempF}°F • ☁️ Clouds: {liveCloudCover}% • 🌧️ Precip: {livePrecipProb}%
+                      <span className="rounded-full bg-black border border-green-500/60 px-3 py-0.5 font-bold text-[#39ff14] shadow-md shadow-green-500/10">
+                        {liveLocalTime} · {liveTempF}°F · Clouds {liveCloudCover}% · 💧 {livePrecipProb}%
                       </span>
                     )}
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <button type="button" onClick={() => syncRegionAndWeatherFromAddress(q1Target.location_address || weatherLocation.name)} className="rounded border border-sky-500/60 bg-black px-2 py-0.5 text-[10px] font-bold text-sky-300 hover:bg-sky-500 hover:text-black transition">🔄 Sync Weather</button>
-                  <span className={`rounded px-2 py-0.5 text-[10px] font-bold ${isWeatherGo ? 'bg-black text-emerald-300 border border-emerald-600/50' : 'bg-black text-red-300 border border-red-600/50'}`}>{isWeatherGo ? 'WIND & KP SAFE' : 'HIGH WIND / KP'}</span>
-                  <span className={`rounded px-2 py-0.5 text-[10px] font-bold ${isAirspaceGo ? 'bg-black text-emerald-300 border border-emerald-600/50' : 'bg-black text-amber-300 border border-amber-600/50'}`}>{isAirspaceGo ? 'AIRSPACE CLEARED' : 'COORDINATION NEEDED'}</span>
+                  <button type="button" onClick={() => syncRegionAndWeatherFromAddress(q1Target.location_address || weatherLocation.name)} className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-white/10 transition">Sync Weather</button>
+                  <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium border ${isWeatherGo ? 'bg-emerald-500/10 text-emerald-300 border-emerald-400/20' : 'bg-rose-500/15 text-rose-200 border-rose-400/30'}`}>{isWeatherGo ? 'Wind & KP Safe' : 'High Wind / KP'}</span>
+                  <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium border ${isAirspaceGo ? 'bg-emerald-500/10 text-emerald-300 border-emerald-400/20' : 'bg-amber-500/10 text-amber-200 border-amber-400/25'}`}>{isAirspaceGo ? 'Airspace Clear' : 'Coord Needed'}</span>
                 </div>
               </div>
 
               {dailyForecast.length > 0 && (
-                <div className="mb-2.5 rounded-lg border border-slate-800 bg-black p-2">
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-[10px] font-mono font-bold uppercase text-sky-400">📆 7-DAY HIGH / LOW FORECAST ({weatherLocation.name.split(',')[0]})</span>
+                <div className="mb-3 rounded-xl border border-white/5 bg-slate-950/60 p-2.5">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[11px] font-medium text-slate-400">7-Day Forecast ({weatherLocation.name.split(',')[0]})</span>
                     <div className="flex items-center gap-1.5">
-                      <label className="text-[10px] font-mono text-slate-400">{selectedStop ? 'Shot Date:' : 'Shoot Date:'}</label>
+                      <label className="text-[11px] text-slate-400">{selectedStop ? 'Shot Date:' : 'Shoot Date:'}</label>
                       <input
                         type="date"
                         value={activeTargetDate}
                         onChange={(e) => (selectedStop ? updateShotField(selectedStop.id, { shot_date: e.target.value }) : updateMissionField('shoot_date', e.target.value))}
-                        className="rounded border border-amber-500/50 bg-slate-900 px-1.5 py-0.5 text-[10px] font-mono font-bold text-amber-300 [color-scheme:dark]"
+                        className="rounded-lg border border-white/10 bg-slate-900 px-2 py-0.5 text-[11px] text-slate-200 [color-scheme:dark]"
                       />
                     </div>
                   </div>
-                  <div className="grid grid-cols-7 gap-1 text-center">
+                  <div className="grid grid-cols-7 gap-1.5 text-center">
                     {dailyForecast.map((day) => {
                       const isSelectedDay = activeTargetDate === day.date;
                       return (
                         <div
                           key={day.date}
                           onClick={() => (selectedStop ? updateShotField(selectedStop.id, { shot_date: day.date }) : updateMissionField('shoot_date', day.date))}
-                          className={`rounded p-1 cursor-pointer border transition ${isSelectedDay ? 'border-purple-400 bg-purple-950/60 ring-1 ring-purple-400' : 'border-slate-800/80 bg-slate-900/60 hover:border-sky-500/50'}`}
+                          className={`rounded-lg p-1.5 cursor-pointer border transition ${isSelectedDay ? 'border-sky-400/50 bg-sky-500/15' : 'border-white/5 bg-slate-900/60 hover:border-white/15'}`}
                         >
-                          <span className="block text-[11px] sm:text-xs font-mono font-extrabold text-slate-200 truncate">{day.dayLabel}</span>
-                          <span className="block text-xl sm:text-2xl my-1 leading-none">{getWeatherIcon(day.weatherCode)}</span>
-                          <span className="block text-base sm:text-lg font-black text-amber-300 leading-tight">{day.highF}°</span>
-                          <span className="block text-xs sm:text-sm font-mono font-bold text-sky-300 leading-tight">{day.lowF}°</span>
-                          <span className="block text-[11px] sm:text-xs font-mono font-semibold text-slate-300 mt-0.5">💧{day.precipMax}%</span>
+                          <span className="block text-[11px] font-medium text-slate-300 truncate">{day.dayLabel}</span>
+                          <span className="block text-xl my-1 leading-none">{getWeatherIcon(day.weatherCode)}</span>
+                          <span className="block text-base font-bold text-amber-200 leading-tight">{day.highF}°</span>
+                          <span className="block text-xs font-medium text-sky-300 leading-tight">{day.lowF}°</span>
+                          <span className="block text-[11px] text-slate-400 mt-0.5">💧{day.precipMax}%</span>
                         </div>
                       );
                     })}
@@ -1943,247 +1991,276 @@ export default function DroneFlightDeckPage() {
                 </div>
               )}
 
-              <div className="mb-2.5 flex items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-black px-3 py-2">
+              <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-slate-950/60 px-3.5 py-2.5">
                 <div className="min-w-0">
-                  <span className="block text-[10px] font-mono uppercase tracking-wider text-amber-300">{q1Target.isStop ? '🎯 INSPECTING SELECTED SHOT:' : '📍 SHOOT PRIMARY ANCHOR:'}</span>
-                  <span className="block truncate text-xs sm:text-sm font-extrabold text-white">{q1Target.label}</span>
+                  <span className="block text-[11px] text-sky-400 font-medium">{q1Target.isStop ? 'Inspecting Selected Shot' : 'Shoot Primary Anchor'}</span>
+                  <span className="block truncate text-sm font-semibold text-white">{q1Target.label}</span>
                 </div>
                 {q1Target.isStop && (
-                  <button onClick={() => { setSelectedStopId(null); setFaaLookupStatus(''); }} className="shrink-0 rounded border border-amber-400/60 bg-amber-500/20 px-2.5 py-1 text-[11px] font-bold text-amber-200 hover:bg-amber-500 hover:text-black transition">
+                  <button onClick={() => { setSelectedStopId(null); setFaaLookupStatus(''); }} className="shrink-0 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-xs text-slate-200 hover:bg-white/10 transition">
                     ↩ Shoot Anchor
                   </button>
                 )}
               </div>
 
-              <form onSubmit={handleChangeWeatherCity} className="mb-2.5 flex flex-wrap items-center gap-1.5 rounded-lg border border-slate-800 bg-black p-2">
-                <span className="text-[10px] font-mono uppercase text-slate-400">📍 FAA Region:</span>
-                <input type="text" value={weatherCityInput} onChange={(e) => setWeatherCityInput(e.target.value)} className="flex-1 min-w-[140px] rounded border border-slate-800 bg-slate-900 px-2 py-1 text-xs text-amber-300 font-semibold" />
-                <button type="submit" className="rounded bg-sky-500 px-2.5 py-1 text-[11px] font-extrabold text-black hover:bg-sky-400">✈️ Set Region</button>
-                <button type="button" onClick={handleResetToSatx} className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] font-bold text-slate-300 hover:border-amber-400 hover:text-amber-300">SATX Default</button>
+              <form onSubmit={handleChangeWeatherCity} className="mb-3 flex flex-wrap items-center gap-1.5 rounded-xl border border-white/5 bg-slate-950/50 p-2">
+                <span className="text-xs text-slate-400 px-1">Region:</span>
+                <input type="text" value={weatherCityInput} onChange={(e) => setWeatherCityInput(e.target.value)} className="flex-1 min-w-[140px] rounded-lg border border-white/10 bg-slate-900 px-2.5 py-1 text-xs text-slate-100 focus:outline-none" />
+                <button type="submit" className="rounded-lg bg-white/10 px-2.5 py-1 text-xs font-medium text-slate-100 hover:bg-white/15">Set</button>
+                <button type="button" onClick={handleResetToSatx} className="rounded-lg px-2 py-1 text-xs text-slate-400 hover:text-white">SATX</button>
               </form>
 
-              <div className="mb-3 rounded-lg border border-sky-500/30 bg-black p-2.5">
+              <div className="mb-3.5 rounded-xl border border-white/5 bg-slate-950/60 p-3">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <button type="button" onClick={() => queryOfficialFaaGridAndNotams()} disabled={faaLookupLoading} className="rounded-md bg-sky-500 px-2.5 py-1 text-[11px] font-extrabold text-black hover:bg-sky-400 disabled:opacity-50 transition">
-                    {faaLookupLoading ? '📡 Scanning FAA...' : '📡 Query FAA Grid + NOTAMs'}
+                  <button type="button" onClick={() => queryOfficialFaaGridAndNotams()} disabled={faaLookupLoading} className="rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50 transition">
+                    {faaLookupLoading ? 'Scanning FAA...' : 'Query FAA Grid + NOTAMs'}
                   </button>
-                  <button type="button" onClick={handleOpenAloft} className="rounded-md border border-amber-500/60 bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-amber-300 hover:bg-amber-500 hover:text-black transition">✈️ Aloft LAANC</button>
-                  <button type="button" onClick={handleOpenFaaNotamSearch} className="rounded-md border border-rose-500/60 bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-rose-300 hover:bg-rose-500 hover:text-black transition">📋 FAA NOTAMs ({q1Target.controlling_airport || 'KSAT'})</button>
-                  <button type="button" onClick={handleOpenSatelliteRecon} className="rounded-md border border-emerald-500/60 bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-emerald-300 hover:bg-emerald-500 hover:text-black transition">🛰️ Satellite</button>
+                  <button type="button" onClick={handleOpenAloft} className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/10 transition">Aloft LAANC</button>
+                  <button type="button" onClick={handleOpenFaaNotamSearch} className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/10 transition">FAA NOTAMs ({q1Target.controlling_airport || 'KSAT'})</button>
+                  <button type="button" onClick={handleOpenSatelliteRecon} className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/10 transition">Satellite</button>
                 </div>
-                {copiedNotice && <p className="mt-1.5 text-[11px] font-mono text-amber-300">{copiedNotice}</p>}
-                {faaLookupStatus && <p className="mt-1.5 text-[11px] font-mono text-sky-300">{faaLookupStatus}</p>}
+                {copiedNotice && <p className="mt-2 text-xs text-amber-300">{copiedNotice}</p>}
+                {faaLookupStatus && <p className="mt-2 text-xs text-sky-300">{faaLookupStatus}</p>}
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-2.5">
-                <div className="rounded-lg bg-black p-2.5 border border-slate-800">
-                  <label className="block text-[10px] font-mono uppercase text-slate-400">Airspace Class</label>
-                  <select value={q1Target.airspace_class} onChange={(e) => updateQ1Field('airspace_class', e.target.value)} className="mt-1 w-full bg-transparent text-sm font-extrabold text-white focus:outline-none">
-                    <option className="bg-black" value="G">Class G (Uncontrolled)</option>
-                    <option className="bg-black" value="E">Class E</option>
-                    <option className="bg-black" value="D">Class D</option>
-                    <option className="bg-black" value="C">Class C</option>
-                    <option className="bg-black" value="B">Class B</option>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-3">
+                <div className="rounded-xl bg-slate-950/60 p-2.5 border border-white/5">
+                  <label className="block text-[11px] text-slate-400">Airspace</label>
+                  <select value={q1Target.airspace_class} onChange={(e) => updateQ1Field('airspace_class', e.target.value)} className="mt-1 w-full bg-transparent text-sm font-semibold text-white focus:outline-none">
+                    <option className="bg-slate-900" value="G">Class G</option>
+                    <option className="bg-slate-900" value="E">Class E</option>
+                    <option className="bg-slate-900" value="D">Class D</option>
+                    <option className="bg-slate-900" value="C">Class C</option>
+                    <option className="bg-slate-900" value="B">Class B</option>
                   </select>
                 </div>
-                <div className="rounded-lg bg-black p-2.5 border border-slate-800">
-                  <label className="block text-[10px] font-mono uppercase text-slate-400">LAANC Status</label>
-                  <select value={q1Target.laanc_status} onChange={(e) => updateQ1Field('laanc_status', e.target.value)} className="mt-1 w-full bg-transparent text-xs font-extrabold text-amber-300 focus:outline-none">
-                    <option className="bg-black" value="Not Needed">Not Needed</option>
-                    <option className="bg-black" value="Pending Coord">Pending Coord</option>
-                    <option className="bg-black" value="No Fly - Check Further Coord">No Fly - Check Further Coord</option>
-                    <option className="bg-black" value="Approved">Approved ✅</option>
-                    <option className="bg-black" value="Not Approved">Not Approved ❌</option>
+                <div className="rounded-xl bg-slate-950/60 p-2.5 border border-white/5">
+                  <label className="block text-[11px] text-slate-400">LAANC</label>
+                  <select value={q1Target.laanc_status} onChange={(e) => updateQ1Field('laanc_status', e.target.value)} className="mt-1 w-full bg-transparent text-xs font-semibold text-amber-200 focus:outline-none">
+                    <option className="bg-slate-900" value="Not Needed">Not Needed</option>
+                    <option className="bg-slate-900" value="Pending Coord">Pending Coord</option>
+                    <option className="bg-slate-900" value="No Fly - Check Further Coord">No Fly - Check Coord</option>
+                    <option className="bg-slate-900" value="Approved">Approved</option>
+                    <option className="bg-slate-900" value="Not Approved">Not Approved</option>
                   </select>
                 </div>
-                <div className="rounded-lg bg-black p-2.5 border border-slate-800">
-                  <label className="block text-[10px] font-mono uppercase text-slate-400">Grid Ceiling (FT)</label>
-                  <input type="number" value={q1Target.grid_ceiling_ft} onChange={(e) => updateQ1Field('grid_ceiling_ft', parseInt(e.target.value || '0', 10))} className="mt-1 w-full bg-transparent text-sm font-extrabold text-sky-300 focus:outline-none" />
+                <div className="rounded-xl bg-slate-950/60 p-2.5 border border-white/5">
+                  <label className="block text-[11px] text-slate-400">Ceiling (ft)</label>
+                  <input type="number" value={q1Target.grid_ceiling_ft} onChange={(e) => updateQ1Field('grid_ceiling_ft', parseInt(e.target.value || '0', 10))} className="mt-1 w-full bg-transparent text-sm font-semibold text-sky-300 focus:outline-none" />
                 </div>
-                <div className="rounded-lg bg-black p-2.5 border border-slate-800">
-                  <label className="block text-[10px] font-mono uppercase text-slate-400">Max Planned Alt</label>
-                  <input type="number" value={q1Target.planned_altitude_ft} onChange={(e) => updateQ1Field('planned_altitude_ft', parseInt(e.target.value || '0', 10))} className="mt-1 w-full bg-transparent text-sm font-extrabold text-emerald-300 focus:outline-none" />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2 mb-3">
-                <div className="rounded bg-black p-2 border border-slate-800 select-none">
-                  <span className="block text-[10px] font-mono text-slate-400">{matchedShootForecast ? '📅 Fcst Wind' : '🔒 Wind (MPH)'}</span>
-                  <span className="mt-0.5 block text-sm font-extrabold text-white">{effectiveWind} MPH</span>
-                </div>
-                <div className="rounded bg-black p-2 border border-slate-800 select-none">
-                  <span className="block text-[10px] font-mono text-slate-400">{matchedShootForecast ? '📅 Fcst Gusts' : '🔒 Gusts (MPH)'}</span>
-                  <span className="mt-0.5 block text-sm font-extrabold text-amber-300">{effectiveGust} MPH</span>
-                </div>
-                <div className="rounded bg-black p-2 border border-slate-800 select-none">
-                  <span className="block text-[10px] font-mono text-slate-400">🔒 NOAA KP Index</span>
-                  <span className="mt-0.5 block text-sm font-extrabold text-emerald-300">KP {activeMission.kp_index ?? 2}</span>
+                <div className="rounded-xl bg-slate-950/60 p-2.5 border border-white/5">
+                  <label className="block text-[11px] text-slate-400">Planned Alt</label>
+                  <input type="number" value={q1Target.planned_altitude_ft} onChange={(e) => updateQ1Field('planned_altitude_ft', parseInt(e.target.value || '0', 10))} className="mt-1 w-full bg-transparent text-sm font-semibold text-emerald-300 focus:outline-none" />
                 </div>
               </div>
 
-              <div className="space-y-2 text-xs">
+              <div className="grid grid-cols-3 gap-2.5 mb-2.5">
+                <div className="rounded-xl bg-slate-950/60 p-2.5 border border-white/5 select-none">
+                  <span className="block text-[11px] text-slate-400">{matchedShootForecast ? 'Fcst Wind' : 'Wind'}</span>
+                  <span className="mt-0.5 block text-sm font-semibold text-white">
+                    {effectiveWind} mph {!matchedShootForecast && liveWindDir !== '--' ? `(${liveWindDir})` : ''}
+                  </span>
+                </div>
+                <div className="rounded-xl bg-slate-950/60 p-2.5 border border-white/5 select-none">
+                  <span className="block text-[11px] text-slate-400">{matchedShootForecast ? 'Fcst Gusts' : 'Gusts'}</span>
+                  <span className="mt-0.5 block text-sm font-semibold text-amber-200">{effectiveGust} mph</span>
+                </div>
+                <div className="rounded-xl bg-slate-950/60 p-2.5 border border-white/5 select-none">
+                  <span className="block text-[11px] text-slate-400">NOAA KP</span>
+                  <span className="mt-0.5 block text-sm font-semibold text-emerald-300">KP {activeMission.kp_index ?? 2}</span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-3.5">
+                <div className="rounded-xl bg-slate-950/60 p-2.5 border border-white/5 select-none">
+                  <span className="block text-[11px] text-slate-400">Cloud Base</span>
+                  <span className="mt-0.5 block text-xs sm:text-sm font-semibold text-sky-200">
+                    {liveCloudBaseFt ? `${liveCloudBaseFt.toLocaleString()} ft AGL` : 'Clear'}
+                  </span>
+                </div>
+                <div className="rounded-xl bg-slate-950/60 p-2.5 border border-white/5 select-none">
+                  <span className="block text-[11px] text-slate-400">Humidity</span>
+                  <span className="mt-0.5 block text-xs sm:text-sm font-semibold text-white">
+                    {liveHumidity !== null ? `${liveHumidity}%` : '--'}
+                  </span>
+                </div>
+                <div className="rounded-xl bg-slate-950/60 p-2.5 border border-white/5 select-none">
+                  <span className="block text-[11px] text-slate-400">Visibility</span>
+                  <span className="mt-0.5 block text-xs sm:text-sm font-semibold text-emerald-200">
+                    {liveVisibilityMi ? `${liveVisibilityMi} mi` : '--'}
+                  </span>
+                </div>
+                <div className="rounded-xl bg-slate-950/60 p-2.5 border border-white/5 select-none">
+                  <span className="block text-[11px] text-slate-400">Sunrise / Sunset</span>
+                  <span className="mt-0.5 block text-[11px] font-semibold text-amber-200 leading-snug">
+                    ↑ {liveSunrise}<br />↓ {liveSunset}
+                  </span>
+                </div>
+              </div>
+
+              <div className="space-y-2.5 text-xs">
                 <div className="flex items-center gap-2">
-                  <span className="w-28 text-slate-400 font-mono">{q1Target.isStop ? 'Stop Address:' : 'Primary Anchor:'}</span>
-                  <input type="text" value={q1Target.location_address} onChange={(e) => updateQ1Field('location_address', e.target.value)} onBlur={(e) => syncRegionAndWeatherFromAddress(e.target.value)} className="flex-1 rounded border border-slate-800 bg-black px-2.5 py-1 text-slate-100" />
+                  <span className="w-24 text-slate-400">{q1Target.isStop ? 'Address' : 'Anchor'}</span>
+                  <input type="text" value={q1Target.location_address} onChange={(e) => updateQ1Field('location_address', e.target.value)} onBlur={(e) => syncRegionAndWeatherFromAddress(e.target.value)} className="flex-1 rounded-xl border border-white/10 bg-slate-950/60 px-3 py-1.5 text-slate-100 focus:border-sky-400/50 focus:outline-none" />
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="w-28 text-slate-400 font-mono">LAANC Ref / POC:</span>
-                  <input type="text" placeholder="Auth # or Onsite Contact Phone" value={q1Target.laanc_ref_code} onChange={(e) => updateQ1Field('laanc_ref_code', e.target.value)} className="flex-1 rounded border border-slate-800 bg-black px-2.5 py-1 text-slate-100" />
+                  <span className="w-24 text-slate-400">LAANC / POC</span>
+                  <input type="text" placeholder="Auth # or onsite contact" value={q1Target.laanc_ref_code} onChange={(e) => updateQ1Field('laanc_ref_code', e.target.value)} className="flex-1 rounded-xl border border-white/10 bg-slate-950/60 px-3 py-1.5 text-slate-100 placeholder-slate-500 focus:border-sky-400/50 focus:outline-none" />
                 </div>
-                <div className="rounded-lg border border-rose-500/40 bg-black p-2.5">
-                  <label className="block text-[11px] font-mono font-bold uppercase text-rose-300 mb-1">🚨 Active NOTAMs & TFRs:</label>
-                  <textarea rows={2} value={q1Target.active_notams} onChange={(e) => updateQ1Field('active_notams', e.target.value)} className="w-full rounded border border-rose-500/30 bg-slate-900 p-2 text-xs text-rose-100 focus:outline-none" />
+                <div className="rounded-xl border border-rose-400/20 bg-rose-500/5 p-3">
+                  <label className="block text-[11px] font-medium text-rose-300 mb-1.5">Active NOTAMs & TFRs</label>
+                  <textarea rows={2} value={q1Target.active_notams} onChange={(e) => updateQ1Field('active_notams', e.target.value)} className="w-full rounded-lg border border-white/10 bg-slate-950/70 p-2 text-xs text-slate-200 focus:outline-none" />
                 </div>
                 <div>
-                  <label className="block text-sky-400 font-mono font-bold uppercase mb-1">NOTES:</label>
-                  <textarea rows={2} value={q1Target.site_hazards} onChange={(e) => updateQ1Field('site_hazards', e.target.value)} className="w-full rounded border border-slate-800 bg-black p-2 text-xs text-amber-200" />
+                  <label className="block text-slate-400 font-medium mb-1">Site Notes</label>
+                  <textarea rows={2} value={q1Target.site_hazards} onChange={(e) => updateQ1Field('site_hazards', e.target.value)} className="w-full rounded-xl border border-white/10 bg-slate-950/60 p-2.5 text-xs text-slate-200 focus:border-sky-400/50 focus:outline-none" />
                 </div>
-                <label className="flex items-center gap-2 cursor-pointer select-none pt-1">
-                  <input type="checkbox" checked={Boolean(q1Target.notam_cleared)} onChange={(e) => updateQ1Field('notam_cleared', e.target.checked)} className="h-4 w-4 accent-emerald-500" />
-                  <span className="font-semibold text-slate-200">Active NOTAMs & TFRs Reviewed & Cleared</span>
+                <label className="flex items-center gap-2.5 cursor-pointer select-none pt-1">
+                  <input type="checkbox" checked={Boolean(q1Target.notam_cleared)} onChange={(e) => updateQ1Field('notam_cleared', e.target.checked)} className="h-4 w-4 rounded accent-emerald-500" />
+                  <span className="font-medium text-slate-200">Active NOTAMs & TFRs Reviewed & Cleared</span>
                 </label>
               </div>
             </section>
           )}
 
           {/* QUADRANT 2 */}
-          <section className="order-2 lg:col-span-5 lg:col-start-1 lg:row-start-2 rounded-xl border border-slate-800 bg-slate-900 p-4 shadow">
+          <section className="order-2 lg:col-span-5 lg:col-start-1 lg:row-start-2 rounded-2xl border border-white/10 bg-slate-900/65 backdrop-blur-sm p-5 shadow-xl shadow-black/20">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-xs font-mono font-bold uppercase tracking-wider text-sky-400">Q2 // 180° SHUTTER & ND OPTICS CALCULATOR</h2>
-                {hideQ2 && <span className="text-[11px] font-mono text-amber-300">{fps} FPS • 1/{fps * 2}s • {recommendedNd} ({lighting})</span>}
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-sky-400">180° Shutter & ND Optics</h2>
+                {hideQ2 && <span className="text-xs text-slate-400">{fps} FPS · 1/{fps * 2}s · {recommendedNd} ({lighting})</span>}
               </div>
               <div className="flex items-center gap-1.5">
-                <button type="button" onClick={() => setLighting(deriveAmbientSkyCondition(liveWeatherCode, liveCloudCover, new Date().getHours()))} className="rounded bg-black border border-sky-500/50 px-2.5 py-1 text-[10px] font-mono font-bold text-sky-300 hover:bg-sky-500 hover:text-black transition">
-                  🔄 Auto-Sky Sync: {lighting}
+                <button type="button" onClick={() => setLighting(deriveAmbientSkyCondition(liveWeatherCode, liveCloudCover, new Date().getHours()))} className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-sky-300 hover:bg-white/10 transition">
+                  Auto-Sky: {lighting}
                 </button>
-                <button type="button" onClick={() => setHideQ2(!hideQ2)} className="rounded-md border border-slate-700 bg-black px-2.5 py-1 text-xs font-bold text-slate-200 hover:border-sky-400 hover:text-sky-300 transition">
-                  {hideQ2 ? '👁️ Expand' : '🙈 Collapse'}
+                <button type="button" onClick={() => setHideQ2(!hideQ2)} className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-xs text-slate-300 hover:bg-white/10 transition">
+                  {hideQ2 ? 'Expand' : 'Collapse'}
                 </button>
               </div>
             </div>
             {!hideQ2 && (
-              <div className="mt-3">
-                <div className="grid grid-cols-2 gap-2.5 mb-3">
-                  <div className="rounded-lg bg-black p-2.5 border border-slate-800">
-                    <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">Target Frame Rate (FPS)</label>
+              <div className="mt-4">
+                <div className="grid grid-cols-2 gap-3 mb-3">
+                  <div className="rounded-xl bg-slate-950/60 p-3 border border-white/5">
+                    <label className="block text-[11px] text-slate-400 mb-1.5">Frame Rate (FPS)</label>
                     <div className="flex gap-1">
                       {[24, 30, 48, 60].map((val) => (
-                        <button key={val} onClick={() => setFps(val)} className={`flex-1 rounded py-1 text-xs font-bold ${fps === val ? 'bg-sky-500 text-black' : 'bg-slate-900 text-slate-300 hover:bg-slate-800'}`}>{val}</button>
+                        <button key={val} onClick={() => setFps(val)} className={`flex-1 rounded-lg py-1 text-xs font-semibold transition ${fps === val ? 'bg-sky-500 text-slate-950' : 'bg-white/5 text-slate-300 hover:bg-white/10'}`}>{val}</button>
                       ))}
                     </div>
                   </div>
-                  <div className="rounded-lg bg-black p-2.5 border border-slate-800">
-                    <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">Ambient Sky Condition</label>
-                    <select value={lighting} onChange={(e) => setLighting(e.target.value)} className="w-full rounded bg-slate-900 px-2 py-1 text-xs font-bold text-amber-300 focus:outline-none">
-                      <option value="Overcast">☁️ Overcast / Cloud Deck</option>
-                      <option value="Golden Hour">🌅 Golden Hour</option>
-                      <option value="Partly Cloudy">⛅ Partly Cloudy</option>
-                      <option value="Sunny">☀️ Direct Sun</option>
-                      <option value="Harsh Midday Sun">🔆 Harsh Midday Glare</option>
+                  <div className="rounded-xl bg-slate-950/60 p-3 border border-white/5">
+                    <label className="block text-[11px] text-slate-400 mb-1.5">Sky Condition</label>
+                    <select value={lighting} onChange={(e) => setLighting(e.target.value)} className="w-full rounded-lg bg-slate-900 border border-white/10 px-2.5 py-1 text-xs font-medium text-slate-100 focus:outline-none">
+                      <option value="Overcast">Overcast / Cloud Deck</option>
+                      <option value="Golden Hour">Golden Hour</option>
+                      <option value="Partly Cloudy">Partly Cloudy</option>
+                      <option value="Sunny">Direct Sun</option>
+                      <option value="Harsh Midday Sun">Harsh Midday Glare</option>
                     </select>
                   </div>
                 </div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div className="rounded-lg border border-sky-500/40 bg-black p-2.5 text-center">
-                    <span className="block text-[10px] font-mono uppercase text-sky-300">180° Target Shutter</span>
-                    <span className="text-lg font-black text-white">1/{fps * 2} sec</span>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="rounded-xl border border-sky-400/20 bg-sky-500/5 p-3 text-center">
+                    <span className="block text-[11px] text-sky-300">180° Target Shutter</span>
+                    <span className="text-lg font-bold text-white">1/{fps * 2} sec</span>
                   </div>
-                  <div className="rounded-lg border border-amber-500/40 bg-black p-2.5 text-center">
-                    <span className="block text-[10px] font-mono uppercase text-amber-300">Recommended Mavic 4 Filter</span>
-                    <span className="text-lg font-black text-amber-300">{recommendedNd}</span>
+                  <div className="rounded-xl border border-amber-400/20 bg-amber-500/5 p-3 text-center">
+                    <span className="block text-[11px] text-amber-200">Mavic 4 Filter</span>
+                    <span className="text-lg font-bold text-amber-200">{recommendedNd}</span>
                   </div>
                 </div>
               </div>
             )}
           </section>
 
-          {/* RIGHT COLUMN STACK: QUADRANT 4 + QUADRANT 5 (ZERO DEAD SPACE) */}
-          <div className="order-3 lg:col-span-7 lg:col-start-6 lg:row-start-1 lg:row-span-3 flex flex-col gap-4">
-            <section className="rounded-xl border border-slate-800 bg-slate-900 p-4 shadow flex flex-col">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          {/* RIGHT COLUMN STACK: QUADRANT 4 + QUADRANT 5 */}
+          <div className="order-3 lg:col-span-7 lg:col-start-6 lg:row-start-1 lg:row-span-3 flex flex-col gap-5">
+            <section className="rounded-2xl border border-white/10 bg-slate-900/65 backdrop-blur-sm p-5 shadow-xl shadow-black/20 flex flex-col">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
                 <div>
-                  <h2 className="text-xs font-mono font-bold uppercase tracking-wider text-sky-400">04 // MISSION SHOTS, STAMPS, MULTI-AXIS MOVES & OFFLOAD TRACKER</h2>
-                  <p className="text-xs text-amber-300/90 font-medium">💡 Click any shot to open Q5 Shot Description & Q1 Airspace</p>
+                  <h2 className="text-xs font-semibold uppercase tracking-wider text-sky-400">Shot List, Multi-Axis Moves & Offload</h2>
+                  <p className="text-xs text-slate-400 mt-0.5">Select any shot to edit its description and inspect airspace</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <button type="button" onClick={() => setHideAddShotForm(!hideAddShotForm)} className="rounded-md border border-sky-500/60 bg-black px-2.5 py-1 text-xs font-bold text-sky-300 hover:bg-sky-500 hover:text-black transition">
-                    {hideAddShotForm ? '➕ Show Add Shot' : '🙈 Hide Add Shot'}
+                  <button type="button" onClick={() => setHideAddShotForm(!hideAddShotForm)} className="rounded-lg border border-sky-400/25 bg-sky-500/10 px-3 py-1 text-xs font-medium text-sky-300 hover:bg-sky-500/20 transition">
+                    {hideAddShotForm ? '+ Show Add Shot' : 'Hide Add Shot'}
                   </button>
-                  <button type="button" onClick={() => setShowStampCreator(!showStampCreator)} className="rounded-md border border-emerald-500/60 bg-black px-2.5 py-1 text-xs font-bold text-emerald-300 hover:bg-emerald-500 hover:text-black transition">🏷️ + New Stamp</button>
-                  <button onClick={toggleAllGroundShots} className="rounded-md border border-slate-700 bg-black px-2.5 py-1 text-xs font-bold text-slate-200 hover:border-amber-400 hover:text-amber-300 transition">🎥 Toggle Ground/POV</button>
+                  <button type="button" onClick={() => setShowStampCreator(!showStampCreator)} className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-xs font-medium text-slate-300 hover:bg-white/10 transition">+ Stamp</button>
+                  <button onClick={toggleAllGroundShots} className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-xs font-medium text-slate-300 hover:bg-white/10 transition">Toggle Ground</button>
                 </div>
               </div>
 
               {showStampCreator && (
-                <div className="mb-3 rounded-lg border border-emerald-500/50 bg-black p-3">
+                <div className="mb-3 rounded-xl border border-emerald-400/25 bg-slate-950/70 p-3">
                   <form onSubmit={handleCreateCustomStamp} className="flex flex-wrap items-center gap-2">
-                    <input type="text" placeholder="Stamp Title..." value={newStampLabelInput} onChange={(e) => setNewStampLabelInput(e.target.value)} className="flex-1 min-w-[180px] rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-white" required />
-                    <select value={newStampColorKey} onChange={(e) => setNewStampColorKey(e.target.value)} className="rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-bold text-amber-300">
-                      <option value="emerald">🟢 Emerald</option><option value="red">🔴 Red</option><option value="sky">🔵 Cyan</option><option value="purple">🟣 Purple</option><option value="amber">🟡 Amber</option><option value="orange">🟠 Orange</option>
+                    <input type="text" placeholder="Stamp label..." value={newStampLabelInput} onChange={(e) => setNewStampLabelInput(e.target.value)} className="flex-1 min-w-[180px] rounded-lg border border-white/10 bg-slate-900 px-3 py-1.5 text-xs text-white" required />
+                    <select value={newStampColorKey} onChange={(e) => setNewStampColorKey(e.target.value)} className="rounded-lg border border-white/10 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-200">
+                      <option value="emerald">Emerald</option><option value="red">Rose</option><option value="sky">Sky</option><option value="purple">Violet</option><option value="amber">Amber</option><option value="orange">Orange</option>
                     </select>
-                    <button type="submit" className="rounded bg-emerald-500 px-3 py-1 text-xs font-extrabold text-black">💾 Save Stamp</button>
+                    <button type="submit" className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950">Save</button>
                   </form>
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center gap-1 mb-3">
+              <div className="flex flex-wrap items-center gap-1.5 mb-3.5">
                 {[
                   { id: 'ALL', label: 'All Shots' },
-                  { id: 'ACTIVE_ONLY', label: '✅ Active Only' },
-                  { id: 'DRONE', label: '🚁 Drone Req' },
-                  { id: 'POV', label: '🎥 Osmo / Ground' },
-                  { id: 'COMBO', label: '🚁+🎥 Combo' },
-                  { id: 'ARCHIVE', label: '🗄️ Check Archive' },
-                  { id: 'SKIP', label: '⏭️ OK to Skip' },
+                  { id: 'ACTIVE_ONLY', label: 'Active' },
+                  { id: 'DRONE', label: 'Drone Req' },
+                  { id: 'POV', label: 'Osmo / Ground' },
+                  { id: 'COMBO', label: 'Combo' },
+                  { id: 'ARCHIVE', label: 'Archive' },
+                  { id: 'SKIP', label: 'Skip' },
                   ...customStamps.map((cs) => ({ id: cs.id, label: cs.label })),
-                  { id: 'DEACTIVATED', label: '⏸️ Deactivated Only' },
+                  { id: 'DEACTIVATED', label: 'Deactivated' },
                 ].map((tab) => {
                   const isActive = tab.id === 'ALL' ? selectedFilters.length === 0 : selectedFilters.includes(tab.id);
                   return (
-                    <button key={tab.id} onClick={() => toggleFilterPill(tab.id)} className={`rounded px-2.5 py-1 text-xs font-bold transition ${isActive ? 'bg-amber-500 text-black shadow' : 'bg-black text-slate-300 hover:bg-slate-800'}`}>
+                    <button key={tab.id} onClick={() => toggleFilterPill(tab.id)} className={`rounded-full px-3 py-1 text-xs font-medium transition ${isActive ? 'bg-sky-500/20 text-sky-200 border border-sky-400/30' : 'bg-white/5 border border-white/5 text-slate-400 hover:text-slate-200 hover:bg-white/10'}`}>
                       {tab.label}
                     </button>
                   );
                 })}
                 {viewMode === 'all' && (
-                  <select value={masterDateFilter} onChange={(e) => setMasterDateFilter(e.target.value)} className="ml-auto rounded border border-purple-400/70 bg-black px-2.5 py-1 text-xs font-mono font-bold text-purple-200 focus:outline-none">
-                    <option value="ALL">📅 Filter Date: All Dates</option>
-                    {availableShootDates.map((dt) => <option key={dt} value={dt}>📅 Date: {dt}</option>)}
-                    <option value="UNSCHEDULED">📅 Unscheduled</option>
+                  <select value={masterDateFilter} onChange={(e) => setMasterDateFilter(e.target.value)} className="ml-auto rounded-lg border border-white/10 bg-slate-950/70 px-2.5 py-1 text-xs text-slate-200 focus:outline-none">
+                    <option value="ALL">All Dates</option>
+                    {availableShootDates.map((dt) => <option key={dt} value={dt}>{dt}</option>)}
+                    <option value="UNSCHEDULED">Unscheduled</option>
                   </select>
                 )}
               </div>
 
               {!hideAddShotForm && (
-                <form onSubmit={handleAddShot} className="mb-3 grid grid-cols-1 sm:grid-cols-12 gap-2 rounded-lg border border-slate-800 bg-black p-2.5">
-                  <input type="text" placeholder="Shot / Stop Title" value={newShotName} onChange={(e) => setNewShotName(e.target.value)} className="sm:col-span-3 rounded border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-white" required />
-                  <input type="text" placeholder="📍 Address / Intersection" value={newShotAddress} onChange={(e) => setNewShotAddress(e.target.value)} className="sm:col-span-3 rounded border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-200" />
-                  <input type="date" value={newShotDate} onChange={(e) => setNewShotDate(e.target.value)} className="sm:col-span-2 rounded border border-amber-500/50 bg-slate-900 px-2 py-1.5 text-xs font-bold text-amber-300 [color-scheme:dark]" />
-                  <select value={newShotStampType} onChange={(e) => setNewShotStampType(e.target.value)} className="sm:col-span-2 rounded border border-slate-800 bg-slate-900 px-2 py-1.5 text-xs font-bold text-amber-300">
+                <form onSubmit={handleAddShot} className="mb-4 grid grid-cols-1 sm:grid-cols-12 gap-2.5 rounded-xl border border-white/10 bg-slate-950/60 p-3.5">
+                  <input type="text" placeholder="Shot Title" value={newShotName} onChange={(e) => setNewShotName(e.target.value)} className="sm:col-span-3 rounded-lg border border-white/10 bg-slate-900/90 px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-sky-400/50 focus:outline-none" required />
+                  <input type="text" placeholder="Address / Intersection" value={newShotAddress} onChange={(e) => setNewShotAddress(e.target.value)} className="sm:col-span-3 rounded-lg border border-white/10 bg-slate-900/90 px-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:border-sky-400/50 focus:outline-none" />
+                  <input type="date" value={newShotDate} onChange={(e) => setNewShotDate(e.target.value)} className="sm:col-span-2 rounded-lg border border-white/10 bg-slate-900/90 px-2 py-1.5 text-xs text-slate-200 [color-scheme:dark]" />
+                  <select value={newShotStampType} onChange={(e) => setNewShotStampType(e.target.value)} className="sm:col-span-2 rounded-lg border border-white/10 bg-slate-900/90 px-2 py-1.5 text-xs text-slate-200">
                     {allStampOptions.map((st) => <option key={st.id} value={st.id}>{st.label}</option>)}
                   </select>
-                  <select value={newShotAirframe} onChange={(e) => setNewShotAirframe(e.target.value)} className="sm:col-span-2 rounded border border-slate-800 bg-slate-900 px-2 py-1.5 text-xs text-sky-300">
+                  <select value={newShotAirframe} onChange={(e) => setNewShotAirframe(e.target.value)} className="sm:col-span-2 rounded-lg border border-white/10 bg-slate-900/90 px-2 py-1.5 text-xs text-sky-300">
                     <option value="Mavic 4 Pro">Mavic 4 Pro</option><option value="DJI Neo 2">DJI Neo 2</option><option value="Osmo Pocket 3">Osmo Pocket 3</option><option value="Nikon DSLR">Nikon DSLR</option>
                   </select>
                   {newShotStampType === 'CUSTOM' && (
-                    <input type="text" placeholder="🏷️ Custom Stamp Label" value={newShotCustomStamp} onChange={(e) => setNewShotCustomStamp(e.target.value)} className="sm:col-span-12 rounded border border-emerald-500/60 bg-slate-900 px-2.5 py-1.5 text-xs text-emerald-300 font-bold" />
+                    <input type="text" placeholder="Custom Stamp Label" value={newShotCustomStamp} onChange={(e) => setNewShotCustomStamp(e.target.value)} className="sm:col-span-12 rounded-lg border border-emerald-400/30 bg-slate-900 px-3 py-1.5 text-xs text-emerald-200" />
                   )}
-                  <div className="sm:col-span-12 grid grid-cols-1 sm:grid-cols-12 gap-2 rounded border border-slate-800/90 bg-slate-950 p-2">
+                  <div className="sm:col-span-12 grid grid-cols-1 sm:grid-cols-12 gap-2 rounded-lg border border-white/5 bg-slate-900/50 p-2.5">
                     <div className="sm:col-span-3">
-                      <label className="block text-[9px] font-mono uppercase text-amber-300 mb-0.5">Control Axes</label>
-                      <select value={newShotAxisMode} onChange={(e) => setNewShotAxisMode(e.target.value)} className="w-full rounded border border-amber-500/50 bg-slate-900 px-2 py-1.5 text-xs font-extrabold text-amber-300">
+                      <label className="block text-[10px] text-slate-400 mb-1">Control Axes</label>
+                      <select value={newShotAxisMode} onChange={(e) => setNewShotAxisMode(e.target.value)} className="w-full rounded-lg border border-white/10 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-amber-200">
                         {AXIS_COUNT_OPTIONS.map((opt) => <option key={opt.id} value={opt.id}>{opt.label}</option>)}
                       </select>
                     </div>
                     <div className="sm:col-span-9 grid grid-cols-2 sm:grid-cols-4 gap-2">
                       {Array.from({ length: getAxisCountFromMode(newShotAxisMode) }).map((_, idx) => (
                         <div key={idx}>
-                          <label className="block text-[9px] font-mono uppercase text-sky-300 mb-0.5">Axis #{idx + 1} Move</label>
+                          <label className="block text-[10px] text-slate-400 mb-1">Axis #{idx + 1}</label>
                           <select
                             value={newShotAxisMoves[idx] || 'Orbit'}
                             onChange={(e) => { const u = [...newShotAxisMoves]; u[idx] = e.target.value; setNewShotAxisMoves(u); }}
-                            className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-white"
+                            className="w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-1.5 text-xs text-white"
                           >
                             {AXIS_MOVEMENT_OPTIONS.map((mv) => <option key={mv} value={mv}>{mv}</option>)}
                           </select>
@@ -2191,112 +2268,118 @@ export default function DroneFlightDeckPage() {
                       ))}
                     </div>
                   </div>
-                  <textarea rows={2} placeholder="🎬 Shot Description (drag corner to expand)" value={newShotDescription} onChange={(e) => setNewShotDescription(e.target.value)} className="sm:col-span-6 rounded border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-sky-200 resize-y" />
-                  <input type="text" placeholder="📌 Optional Yellow Pin Note" value={newShotNotes} onChange={(e) => setNewShotNotes(e.target.value)} className="sm:col-span-4 rounded border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-amber-200" />
-                  <button type="submit" className="sm:col-span-2 rounded bg-emerald-500 px-2 py-1.5 text-xs font-extrabold text-black hover:bg-emerald-400">+ Add Shot</button>
+                  <textarea rows={2} placeholder="Shot description & framing direction..." value={newShotDescription} onChange={(e) => setNewShotDescription(e.target.value)} className="sm:col-span-6 rounded-lg border border-white/10 bg-slate-900/90 px-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 resize-y focus:border-sky-400/50 focus:outline-none" />
+                  <input type="text" placeholder="Quick pin note (optional)" value={newShotNotes} onChange={(e) => setNewShotNotes(e.target.value)} className="sm:col-span-4 rounded-lg border border-white/10 bg-slate-900/90 px-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:border-sky-400/50 focus:outline-none" />
+                  <button type="submit" className="sm:col-span-2 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 transition">+ Add Shot</button>
                 </form>
               )}
 
-              <div className={`space-y-2 pr-1 transition-all ${viewMode === 'all' ? 'max-h-none overflow-visible' : 'max-h-[520px] overflow-y-auto'}`}>
-                {displayedShots.map((shot) => {
-                  const stampDisplay = getStampDisplay(shot);
-                  const isSelected = selectedStopId === shot.id;
-                  const isDeactivated = Boolean(shot.is_deactivated);
-                  const isEditing = editingShotId === shot.id;
-                  const parentMission = missions.find((m) => m.id === shot.mission_id);
-                  const displayDate = shot.shot_date || parentMission?.shoot_date || '';
-                  return (
-                    <div
-                      key={shot.id}
-                      onClick={() => handleSelectStop(shot)}
-                      className={`rounded-lg border p-3 cursor-pointer transition ${
-                        isDeactivated
-                          ? 'border-slate-800/50 bg-black/50 opacity-45 grayscale hover:opacity-75'
-                          : isSelected
-                          ? 'border-amber-400 bg-black ring-1 ring-amber-400/60 shadow-md'
-                          : shot.is_captured
-                          ? 'border-emerald-600/50 bg-black hover:border-emerald-500'
-                          : 'border-slate-800 bg-black hover:border-sky-500/60'
-                      }`}
-                    >
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div className="flex-1 min-w-[220px]">
-                          <div className="flex flex-wrap items-center gap-2">
-                            {isDeactivated && <span className="rounded border border-slate-600 bg-slate-800 px-2 py-0.5 text-[10px] font-extrabold uppercase text-slate-300">⏸️ DEACTIVATED</span>}
-                            {isSelected && <span className="rounded bg-amber-400 px-2 py-0.5 text-[10px] font-black uppercase text-black">🎯 LOADED IN Q1 & Q5</span>}
-                            {stampDisplay && <span className={`rounded px-2 py-0.5 text-[10px] font-extrabold uppercase border ${stampDisplay.style}`}>{stampDisplay.label}</span>}
-                            {displayDate && <span className="rounded border border-amber-500/50 bg-black px-2 py-0.5 text-[10px] font-mono font-bold text-amber-300">📅 {displayDate}</span>}
-                            <span className="text-[11px] font-mono text-slate-400">[{shot.airframe || 'Mavic 4 Pro'} • {formatAxisDisplay(shot)}]</span>
+              <div className={`space-y-2.5 pr-1 transition-all ${viewMode === 'all' ? 'max-h-none overflow-visible' : 'max-h-[520px] overflow-y-auto'}`}>
+                {displayedShots.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-white/10 bg-slate-950/40 p-8 text-center text-xs text-slate-400">
+                    No shots in this shoot yet. Add your first shot above.
+                  </div>
+                ) : (
+                  displayedShots.map((shot) => {
+                    const stampDisplay = getStampDisplay(shot);
+                    const isSelected = selectedStopId === shot.id;
+                    const isDeactivated = Boolean(shot.is_deactivated);
+                    const isEditing = editingShotId === shot.id;
+                    const parentMission = missions.find((m) => m.id === shot.mission_id);
+                    const displayDate = shot.shot_date || parentMission?.shoot_date || '';
+                    return (
+                      <div
+                        key={shot.id}
+                        onClick={() => handleSelectStop(shot)}
+                        className={`rounded-xl border p-3.5 cursor-pointer transition ${
+                          isDeactivated
+                            ? 'border-white/5 bg-slate-950/30 opacity-45 grayscale hover:opacity-75'
+                            : isSelected
+                            ? 'border-sky-400/50 bg-sky-500/10 shadow-md'
+                            : shot.is_captured
+                            ? 'border-emerald-400/25 bg-emerald-500/5 hover:border-emerald-400/40'
+                            : 'border-white/10 bg-slate-950/60 hover:border-white/20'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="flex-1 min-w-[220px]">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {isDeactivated && <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] text-slate-400">Deactivated</span>}
+                              {isSelected && <span className="rounded-full bg-sky-500/25 border border-sky-400/40 px-2 py-0.5 text-[10px] font-semibold text-sky-200">Selected</span>}
+                              {stampDisplay && <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium border ${stampDisplay.style}`}>{stampDisplay.label}</span>}
+                              {displayDate && <span className="rounded-full border border-amber-400/20 bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-200">{displayDate}</span>}
+                              <span className="text-[11px] text-slate-400">{shot.airframe || 'Mavic 4 Pro'} · {formatAxisDisplay(shot)}</span>
+                            </div>
+
+                            {!isEditing ? (
+                              <>
+                                <h3 className={`mt-1.5 text-sm font-semibold ${isDeactivated ? 'line-through text-slate-400' : shot.is_captured ? 'line-through text-emerald-300' : 'text-white'}`}>{shot.shot_name}</h3>
+                                {shot.shot_description && <p className="mt-1 text-xs text-slate-300 line-clamp-2">{shot.shot_description}</p>}
+                                {shot.location_address && <p className="mt-1 text-[11px] text-slate-400">{shot.location_address}</p>}
+                                {shot.notes && <p className="mt-1 text-xs text-amber-200/80">{shot.notes}</p>}
+                              </>
+                            ) : (
+                              <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2 rounded-xl border border-white/10 bg-slate-900 p-3" onClick={(e) => e.stopPropagation()}>
+                                <input type="text" value={editShotDraft.shot_name} onChange={(e) => setEditShotDraft((p) => ({ ...p, shot_name: e.target.value }))} className="rounded-lg border border-white/10 bg-slate-950 px-2.5 py-1.5 text-xs text-white" />
+                                <input type="date" value={editShotDraft.shot_date} onChange={(e) => setEditShotDraft((p) => ({ ...p, shot_date: e.target.value }))} className="rounded-lg border border-white/10 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200 [color-scheme:dark]" />
+                                <input type="text" value={editShotDraft.location_address} onChange={(e) => setEditShotDraft((p) => ({ ...p, location_address: e.target.value }))} className="sm:col-span-2 rounded-lg border border-white/10 bg-slate-950 px-2.5 py-1.5 text-xs text-white" />
+                                <textarea rows={3} value={editShotDraft.shot_description} onChange={(e) => setEditShotDraft((p) => ({ ...p, shot_description: e.target.value }))} className="sm:col-span-2 rounded-lg border border-white/10 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200 resize-y" />
+                                <div className="sm:col-span-2 flex justify-end gap-2">
+                                  <button type="button" onClick={() => setEditingShotId(null)} className="rounded-lg px-2.5 py-1 text-xs text-slate-400 hover:text-white">Cancel</button>
+                                  <button type="button" onClick={() => saveEditedShot(shot.id)} className="rounded-lg bg-emerald-500 px-3 py-1 text-xs font-semibold text-slate-950">Save</button>
+                                </div>
+                              </div>
+                            )}
                           </div>
 
-                          {!isEditing ? (
-                            <>
-                              <h3 className={`mt-1 text-sm font-bold ${isDeactivated ? 'line-through text-slate-400' : shot.is_captured ? 'line-through text-emerald-300' : 'text-white'}`}>{shot.shot_name}</h3>
-                              {shot.shot_description && <p className="mt-0.5 text-xs text-sky-200 font-medium line-clamp-2">🎬 {shot.shot_description}</p>}
-                              {shot.location_address && <p className="mt-0.5 text-[11px] font-mono text-slate-300">📍 {shot.location_address}</p>}
-                              {shot.notes && <p className="mt-0.5 text-xs text-amber-200/90 font-medium">📌 {shot.notes}</p>}
-                            </>
-                          ) : (
-                            <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2 rounded-lg border border-amber-500/50 bg-slate-900 p-2.5" onClick={(e) => e.stopPropagation()}>
-                              <input type="text" value={editShotDraft.shot_name} onChange={(e) => setEditShotDraft((p) => ({ ...p, shot_name: e.target.value }))} className="rounded border border-slate-700 bg-black px-2 py-1 text-xs text-white" />
-                              <input type="date" value={editShotDraft.shot_date} onChange={(e) => setEditShotDraft((p) => ({ ...p, shot_date: e.target.value }))} className="rounded border border-amber-500/60 bg-black px-2 py-1 text-xs font-bold text-amber-300 [color-scheme:dark]" />
-                              <input type="text" value={editShotDraft.location_address} onChange={(e) => setEditShotDraft((p) => ({ ...p, location_address: e.target.value }))} className="sm:col-span-2 rounded border border-slate-700 bg-black px-2 py-1 text-xs text-white" />
-                              <textarea rows={3} value={editShotDraft.shot_description} onChange={(e) => setEditShotDraft((p) => ({ ...p, shot_description: e.target.value }))} className="sm:col-span-2 rounded border border-slate-700 bg-black px-2 py-1 text-xs text-sky-200 resize-y" />
-                              <div className="sm:col-span-2 flex justify-end gap-2">
-                                <button type="button" onClick={() => setEditingShotId(null)} className="rounded border border-slate-700 bg-black px-2.5 py-1 text-xs text-slate-300">Cancel</button>
-                                <button type="button" onClick={() => saveEditedShot(shot.id)} className="rounded bg-emerald-500 px-3 py-1 text-xs font-extrabold text-black">💾 Save Shot</button>
-                              </div>
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-                          <button onClick={() => (isEditing ? setEditingShotId(null) : startEditingShot(shot))} className="rounded-md px-2.5 py-1 text-xs font-bold border border-slate-700 bg-slate-900 text-slate-300 hover:border-sky-400 hover:text-sky-300">{isEditing ? '✖' : '✏️ Edit'}</button>
-                          <button onClick={() => updateShotField(shot.id, { is_deactivated: !isDeactivated })} className={`rounded-md px-2.5 py-1 text-xs font-bold border ${isDeactivated ? 'border-amber-400 bg-amber-500 text-black' : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-amber-400'}`}>{isDeactivated ? '➕ Add Back' : '⏸️ Deactivate'}</button>
-                          {!isDeactivated && (
-                            <>
-                              <button onClick={() => updateShotField(shot.id, { is_captured: !shot.is_captured })} className={`rounded-md px-2.5 py-1 text-xs font-bold border ${shot.is_captured ? 'border-emerald-500 bg-emerald-500 text-black' : 'border-slate-700 bg-slate-900 text-slate-300'}`}>{shot.is_captured ? '✅ Captured' : '⬜ Captured'}</button>
-                              <button onClick={() => updateShotField(shot.id, { is_offloaded: !shot.is_offloaded })} className={`rounded-md px-2.5 py-1 text-xs font-bold border ${shot.is_offloaded ? 'border-sky-400 bg-sky-400 text-black' : 'border-slate-700 bg-slate-900 text-slate-300'}`}>{shot.is_offloaded ? '💾 Offloaded' : '💾 Offload'}</button>
-                            </>
-                          )}
-                          <button onClick={() => handleDeleteShot(shot.id)} className="rounded px-2 py-1 text-xs text-slate-500 hover:bg-red-950/60 hover:text-red-300">✕</button>
+                          <div className="flex flex-wrap items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                            <button onClick={() => (isEditing ? setEditingShotId(null) : startEditingShot(shot))} className="rounded-lg px-2.5 py-1 text-xs font-medium border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10">{isEditing ? 'Cancel' : 'Edit'}</button>
+                            <button onClick={() => updateShotField(shot.id, { is_deactivated: !isDeactivated })} className={`rounded-lg px-2.5 py-1 text-xs font-medium border ${isDeactivated ? 'border-amber-400/40 bg-amber-500/20 text-amber-200' : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'}`}>{isDeactivated ? 'Restore' : 'Pause'}</button>
+                            {!isDeactivated && (
+                              <>
+                                <button onClick={() => updateShotField(shot.id, { is_captured: !shot.is_captured })} className={`rounded-lg px-2.5 py-1 text-xs font-medium border ${shot.is_captured ? 'border-emerald-400/40 bg-emerald-500/20 text-emerald-200' : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'}`}>{shot.is_captured ? 'Captured ✓' : 'Capture'}</button>
+                                <button onClick={() => updateShotField(shot.id, { is_offloaded: !shot.is_offloaded })} className={`rounded-lg px-2.5 py-1 text-xs font-medium border ${shot.is_offloaded ? 'border-sky-400/40 bg-sky-500/20 text-sky-200' : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'}`}>{shot.is_offloaded ? 'Offloaded ✓' : 'Offload'}</button>
+                              </>
+                            )}
+                            <button onClick={() => handleDeleteShot(shot.id)} className="rounded-lg px-2 py-1 text-xs text-slate-500 hover:bg-rose-500/15 hover:text-rose-300">✕</button>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })
+                )}
               </div>
             </section>
 
             {/* QUADRANT 5: IMMEDIATELY UNDER QUADRANT 4 */}
             {selectedStop && (
-              <section className="rounded-xl border border-sky-500/70 bg-slate-900 p-4 shadow-lg">
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+              <section className="rounded-2xl border border-sky-400/35 bg-slate-900/75 backdrop-blur-sm p-5 shadow-xl shadow-black/25">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                   <div className="min-w-0">
-                    <h2 className="text-xs font-mono font-bold uppercase tracking-wider text-sky-400">Q5 // SHOT DESCRIPTION & DIRECTION</h2>
-                    <p className="text-sm font-extrabold text-white truncate">🎬 {selectedStop.shot_name}</p>
+                    <h2 className="text-xs font-semibold uppercase tracking-wider text-sky-400">Shot Description & Direction</h2>
+                    <p className="text-sm font-semibold text-white truncate mt-0.5">{selectedStop.shot_name}</p>
                   </div>
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => persistAll(missions, shots, gear, deletedMissionIds, deletedShotIds, customStamps, true)}
-                      className="rounded-md border border-emerald-500/70 bg-black px-2.5 py-1 text-xs font-bold text-emerald-300 hover:bg-emerald-500 hover:text-black transition"
+                      className="rounded-lg border border-emerald-400/30 bg-emerald-500/15 px-3 py-1 text-xs font-medium text-emerald-200 hover:bg-emerald-500/25 transition"
                     >
                       ☁️ Sync to Phone
                     </button>
                     <button
                       type="button"
                       onClick={() => setExpandQ5(!expandQ5)}
-                      className="rounded-md border border-sky-500/60 bg-black px-2.5 py-1 text-xs font-bold text-sky-300 hover:bg-sky-500 hover:text-black transition"
+                      className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-white/10 transition"
                     >
-                      {expandQ5 ? '⤡ Compact' : '⤢ Expand'}
+                      {expandQ5 ? 'Compact' : 'Expand'}
                     </button>
                     <button
                       type="button"
                       onClick={() => setSelectedStopId(null)}
-                      className="rounded-md border border-slate-700 bg-black px-2.5 py-1 text-xs font-bold text-slate-300 hover:text-white transition"
+                      className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-xs text-slate-400 hover:text-white transition"
                     >
-                      ✕ Close
+                      Close
                     </button>
                   </div>
                 </div>
@@ -2305,36 +2388,36 @@ export default function DroneFlightDeckPage() {
                   placeholder="Type or paste full framing, movement, and visual direction notes here..."
                   value={selectedStop.shot_description || ''}
                   onChange={(e) => updateShotField(selectedStop.id, { shot_description: e.target.value })}
-                  className="w-full rounded-lg border border-slate-800 bg-black p-3 text-sm leading-relaxed text-sky-100 whitespace-pre-wrap resize-y focus:border-sky-400 focus:outline-none"
+                  className="w-full rounded-xl border border-white/10 bg-slate-950/70 p-3.5 text-sm leading-relaxed text-slate-100 placeholder-slate-500 whitespace-pre-wrap resize-y focus:border-sky-400/50 focus:outline-none"
                 />
               </section>
             )}
           </div>
 
           {/* QUADRANT 3 */}
-          <section className="order-5 lg:col-span-5 lg:col-start-1 lg:row-start-3 rounded-xl border border-slate-800 bg-slate-900 p-4 shadow">
+          <section className="order-5 lg:col-span-5 lg:col-start-1 lg:row-start-3 rounded-2xl border border-white/10 bg-slate-900/65 backdrop-blur-sm p-5 shadow-xl shadow-black/20">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-xs font-mono font-bold uppercase tracking-wider text-emerald-400">Q3 // MULTI-RIG GEAR & POWER MATRIX</h2>
-                <span className="text-[11px] font-mono text-slate-400">{packedGearCount}/{gear.length} Ready (Click item to cycle status)</span>
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-emerald-400">Gear & Power Matrix</h2>
+                <span className="text-xs text-slate-400">{packedGearCount}/{gear.length} ready — click item to cycle</span>
               </div>
               <div className="flex items-center gap-1.5">
-                <button type="button" onClick={handleResetGearToDefaults} className="rounded-md border border-amber-500/50 bg-black px-2.5 py-1 text-xs font-bold text-amber-300 hover:bg-amber-500 hover:text-black transition">↺ Reset Gear</button>
-                <button onClick={() => setHideGearList(!hideGearList)} className="rounded-md border border-slate-700 bg-black px-2.5 py-1 text-xs font-bold text-slate-200 hover:border-emerald-400 hover:text-emerald-300 transition">
-                  {hideGearList ? '👁️ Show Gear List' : '🙈 Hide Gear List'}
+                <button type="button" onClick={handleResetGearToDefaults} className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-xs text-slate-300 hover:bg-white/10 transition">Reset</button>
+                <button onClick={() => setHideGearList(!hideGearList)} className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-xs text-slate-300 hover:bg-white/10 transition">
+                  {hideGearList ? 'Show' : 'Hide'}
                 </button>
               </div>
             </div>
             {!hideGearList && (
               <>
-                <form onSubmit={handleAddGearItem} className="mt-3 flex gap-1.5 rounded-lg border border-slate-800 bg-black p-2">
-                  <input type="text" placeholder="New gear item name..." value={newGearName} onChange={(e) => setNewGearName(e.target.value)} className="flex-1 rounded border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-white" required />
-                  <select value={newGearCategory} onChange={(e) => setNewGearCategory(e.target.value)} className="rounded border border-slate-800 bg-slate-900 px-2 py-1.5 text-xs text-slate-300">
+                <form onSubmit={handleAddGearItem} className="mt-3.5 flex gap-2">
+                  <input type="text" placeholder="Add gear item..." value={newGearName} onChange={(e) => setNewGearName(e.target.value)} className="flex-1 rounded-xl border border-white/10 bg-slate-950/60 px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-emerald-400/50 focus:outline-none" required />
+                  <select value={newGearCategory} onChange={(e) => setNewGearCategory(e.target.value)} className="rounded-xl border border-white/10 bg-slate-950/60 px-2.5 py-1.5 text-xs text-slate-300">
                     <option value="Airframe">Airframe</option><option value="Battery">Battery</option><option value="Controller">Controller</option><option value="Power">Power</option><option value="Optics">Optics</option><option value="Media">Media</option><option value="Safety">Safety</option><option value="Compliance">Compliance</option>
                   </select>
-                  <button type="submit" className="rounded bg-emerald-500 px-3 py-1.5 text-xs font-extrabold text-black hover:bg-emerald-400">+ Add Gear</button>
+                  <button type="submit" className="rounded-xl bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 transition">Add</button>
                 </form>
-                <div className="mt-2.5 space-y-1.5">{renderGearRows()}</div>
+                <div className="mt-3 space-y-2">{renderGearRows()}</div>
               </>
             )}
           </section>
@@ -2343,25 +2426,25 @@ export default function DroneFlightDeckPage() {
 
       {/* PRE-FLIGHT MODAL */}
       {showPreFlightModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={() => setShowPreFlightModal(false)}>
-          <div className="w-full max-w-xl rounded-xl border border-sky-500/60 bg-slate-900 p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-md" onClick={() => setShowPreFlightModal(false)}>
+          <div className="w-full max-w-xl rounded-2xl border border-white/10 bg-slate-900/95 p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between border-b border-white/10 pb-4">
               <div>
-                <span className="text-[10px] font-mono uppercase tracking-widest text-amber-400">FAA PART 107 SAFETY PROTOCOL // PIC: RICARDO RUIZ</span>
-                <h2 className="text-lg font-extrabold text-white">🛡️ PRE-FLIGHT CALIBRATION & SAFETY CHECKLIST</h2>
+                <span className="text-xs font-medium text-sky-400">Part 107 Safety Protocol · PIC: Ricardo Ruiz</span>
+                <h2 className="text-lg font-bold text-white mt-0.5">Pre-Flight Checklist</h2>
               </div>
-              <button onClick={() => setShowPreFlightModal(false)} className="rounded-lg border border-slate-700 bg-black px-2.5 py-1 text-xs font-bold text-slate-300 hover:text-white">✕ Close</button>
+              <button onClick={() => setShowPreFlightModal(false)} className="rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-slate-300 hover:text-white">Close</button>
             </div>
             <div className="mt-4 space-y-2">
               {preFlightChecks.map((item) => (
-                <label key={item.id} className={`flex items-center gap-3 rounded-lg border p-3 cursor-pointer transition ${item.checked ? 'border-emerald-500/60 bg-black text-emerald-300' : 'border-slate-800 bg-black text-slate-200 hover:border-sky-500/50'}`}>
+                <label key={item.id} className={`flex items-center gap-3 rounded-xl border p-3 cursor-pointer transition ${item.checked ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-200' : 'border-white/5 bg-slate-950/60 text-slate-200 hover:border-white/15'}`}>
                   <input type="checkbox" checked={item.checked} onChange={() => togglePreFlightCheck(item.id)} className="h-4 w-4 accent-emerald-500" />
-                  <span className="text-xs sm:text-sm font-semibold">{item.label}</span>
+                  <span className="text-xs sm:text-sm font-medium">{item.label}</span>
                 </label>
               ))}
             </div>
-            <div className="mt-5 flex justify-end border-t border-slate-800 pt-3">
-              <button type="button" onClick={() => setShowPreFlightModal(false)} className="rounded-lg bg-sky-500 px-4 py-1.5 text-xs font-extrabold text-black hover:bg-sky-400">
+            <div className="mt-5 flex justify-end border-t border-white/10 pt-4">
+              <button type="button" onClick={() => setShowPreFlightModal(false)} className="rounded-xl bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400 transition">
                 Done ({preFlightChecks.filter((c) => c.checked).length}/{preFlightChecks.length} Verified)
               </button>
             </div>
@@ -2369,13 +2452,11 @@ export default function DroneFlightDeckPage() {
         </div>
       )}
 
-      <footer className="mt-8 border-t border-slate-800 pt-4 text-center">
-        <p className="text-xs font-mono font-bold tracking-[0.25em] text-sky-400 uppercase">RICH RUIZ TECHNOLOGIES</p>
+      <footer className="mt-10 border-t border-white/5 pt-5 text-center">
+        <p className="text-xs font-medium tracking-[0.2em] text-slate-500 uppercase">Rich Ruiz Technologies</p>
       </footer>
     </div>
   );
 }
-
-
 
 

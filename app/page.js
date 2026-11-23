@@ -313,7 +313,7 @@ function LifeHQPage() {
     custom_days: 3,
   });
 
-  // Custom Side Lists UI State
+  // Custom Side Lists UI State + Ultrawide Right-Side Pop-Out Panel State
   const [activeListId, setActiveListId] = useState(null);
   const [newListTitle, setNewListTitle] = useState('');
   const [newListType, setNewListType] = useState('one-time');
@@ -322,6 +322,8 @@ function LifeHQPage() {
   const [listGroupFilter, setListGroupFilter] = useState('All');
   const [expandedGroups, setExpandedGroups] = useState({});
   const [newItemText, setNewItemText] = useState('');
+  const [poppedOutListId, setPoppedOutListId] = useState(null);
+  const [popoutNewItemText, setPopoutNewItemText] = useState('');
 
   function collapseAllMenus() {
     setShowEntryForm(false);
@@ -1560,6 +1562,7 @@ function LifeHQPage() {
   // --- SUPABASE-SYNCED CUSTOM LISTS FUNCTIONS ---
 
   const activeList = customLists.find((l) => l.id === activeListId);
+  const poppedOutList = customLists.find((l) => l.id === poppedOutListId);
 
   async function syncCustomListToSupabase(listId, updatedFields) {
     const target = customLists.find((l) => l.id === listId);
@@ -1652,6 +1655,7 @@ function LifeHQPage() {
       });
 
       if (activeListId === listId) setActiveListId(null);
+      if (poppedOutListId === listId) setPoppedOutListId(null);
       await loadItems();
     } catch (e) {
       setError(e.message || 'Failed to delete custom list');
@@ -1666,6 +1670,14 @@ function LifeHQPage() {
     const updatedItems = [...activeList.items, { text: val, checked: false }];
     setNewItemText('');
     await syncCustomListToSupabase(activeList.id, { items: updatedItems });
+  }
+
+  async function handleAddPopoutListItem() {
+    const val = popoutNewItemText.trim();
+    if (!val || !poppedOutList) return;
+    const updatedItems = [...poppedOutList.items, { text: val, checked: false }];
+    setPopoutNewItemText('');
+    await syncCustomListToSupabase(poppedOutList.id, { items: updatedItems });
   }
 
   async function handleToggleListItem(listId, idx) {
@@ -1874,6 +1886,117 @@ function LifeHQPage() {
             </form>
           </div>
         </div>
+      )}
+
+      {/* RIGHT-SIDE ULTRAWIDE POP-OUT LIST PANEL */}
+      {poppedOutList && (
+        <aside className="fixed top-4 right-4 bottom-4 z-40 flex w-[92vw] max-w-[420px] flex-col rounded-xl border-2 border-emerald-500/80 bg-zinc-950/95 p-5 shadow-[0_0_40px_rgba(16,185,129,0.2)] backdrop-blur-md">
+          <div className="mb-3 flex items-start justify-between gap-2 border-b border-zinc-800 pb-3">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
+                {'\u{1F4C2}'} {poppedOutList.group || 'General'} {'\u2022'}{' '}
+                {poppedOutList.items.filter((i) => i.checked).length}/{poppedOutList.items.length} Done
+              </p>
+              <h3 className="mt-0.5 text-lg font-bold text-white">{poppedOutList.title}</h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPoppedOutListId(null)}
+              className="rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs font-bold text-zinc-300 hover:bg-red-950/60 hover:text-red-300"
+              title="Close pop-out panel"
+            >
+              {'\u2715'} Close
+            </button>
+          </div>
+
+          <div className="mb-3 flex flex-wrap items-center gap-1.5">
+            <a
+              href={getCustomListEmailUrl(poppedOutList)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded border border-emerald-800 bg-emerald-950/50 px-2.5 py-1 text-xs text-emerald-300 hover:bg-emerald-900/60"
+            >
+              {'\u2709\uFE0F'} Email List
+            </a>
+            <button
+              type="button"
+              onClick={() => handleResetListChecks(poppedOutList.id)}
+              className="rounded border border-emerald-800 bg-emerald-950/50 px-2.5 py-1 text-xs text-emerald-300 hover:bg-emerald-900/60"
+            >
+              Reset Checks
+            </button>
+            <select
+              value={poppedOutList.listType || 'one-time'}
+              onChange={(e) =>
+                syncCustomListToSupabase(poppedOutList.id, { listType: e.target.value })
+              }
+              className="ml-auto rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] text-purple-300 outline-none"
+            >
+              <option value="one-time">{'\u2022'} One-Time</option>
+              <option value="recurring">{'\u21BB'} Recurring</option>
+            </select>
+          </div>
+
+          {/* Full-Height Scrollable Checklist */}
+          <div className="flex-1 space-y-2 overflow-y-auto pr-1">
+            {poppedOutList.items.length === 0 ? (
+              <p className="py-6 text-center text-xs text-zinc-500">
+                No items in this list yet. Add one below!
+              </p>
+            ) : (
+              poppedOutList.items.map((itemObj, idx) => (
+                <div
+                  key={idx}
+                  className="flex items-center justify-between rounded-md border border-zinc-800/80 bg-zinc-900/70 px-3 py-2 text-sm text-zinc-100"
+                >
+                  <label className="flex flex-1 cursor-pointer items-center gap-2.5">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(itemObj.checked)}
+                      onChange={() => handleToggleListItem(poppedOutList.id, idx)}
+                      className="h-4 w-4 cursor-pointer rounded border-zinc-700 accent-emerald-500"
+                    />
+                    <span
+                      className={
+                        itemObj.checked ? 'text-zinc-500 line-through' : 'text-zinc-100'
+                      }
+                    >
+                      {itemObj.text}
+                    </span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveListItem(poppedOutList.id, idx)}
+                    className="ml-2 text-xs text-zinc-500 hover:text-red-400"
+                  >
+                    {'\u2715'}
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+
+          {/* Bottom Quick-Add Bar */}
+          <div className="mt-3 flex gap-2 border-t border-zinc-800 pt-3">
+            <input
+              className="flex-1 rounded-md border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-white placeholder-zinc-500 outline-none focus:border-emerald-500"
+              placeholder="Add item and press Enter..."
+              value={popoutNewItemText}
+              onChange={(e) => setPopoutNewItemText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') handleAddPopoutListItem();
+              }}
+            />
+            <button
+              type="button"
+              disabled={saving}
+              onClick={handleAddPopoutListItem}
+              className="rounded-md bg-emerald-500 px-4 py-2 text-xs font-bold text-black hover:bg-emerald-400 disabled:opacity-50"
+            >
+              Add
+            </button>
+          </div>
+        </aside>
       )}
 
       <div className="relative z-10 mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
@@ -3894,7 +4017,15 @@ function LifeHQPage() {
                         <div className="mb-3 flex flex-col gap-2">
                           <div className="flex items-start justify-between gap-2">
                             <h3 className="font-semibold text-emerald-300">{activeList.title}</h3>
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex flex-wrap items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setPoppedOutListId(activeList.id)}
+                                className="rounded border border-cyan-700 bg-cyan-950/60 px-2 py-1 text-xs font-semibold text-cyan-300 hover:bg-cyan-500 hover:text-black"
+                                title="Pop this list out to the right side of the screen"
+                              >
+                                {'\u2197\uFE0F'} Pop Out
+                              </button>
                               <a
                                 href={getCustomListEmailUrl(activeList)}
                                 target="_blank"
