@@ -296,6 +296,7 @@ function sanitizeSavedState(payload) {
     customStamps,
     deletedMissionIds,
     deletedShotIds,
+    mavicMaintenance: payload.mavicMaintenance !== undefined ? Boolean(payload.mavicMaintenance) : true,
     updatedAt: payload.updatedAt || null,
   };
 }
@@ -317,6 +318,7 @@ export default function DroneFlightDeckPage() {
   const [missionMenuTab, setMissionMenuTab] = useState('active');
   const [syncStatus, setSyncStatus] = useState('Ready');
   const [droneImgError, setDroneImgError] = useState(false);
+  const [mavicMaintenance, setMavicMaintenance] = useState(true);
 
   const cloudSaveTimerRef = useRef(null);
   const latestPayloadRef = useRef(null);
@@ -464,6 +466,12 @@ export default function DroneFlightDeckPage() {
     }
   }
 
+  function toggleMavicMaintenance() {
+    const nextVal = !mavicMaintenance;
+    setMavicMaintenance(nextVal);
+    persistAll(missions, shots, gear, deletedMissionIds, deletedShotIds, customStamps, true, nextVal);
+  }
+
   function persistAll(
     nextMissions,
     nextShots,
@@ -471,7 +479,8 @@ export default function DroneFlightDeckPage() {
     nextDeletedMissions = deletedMissionIds,
     nextDeletedShots = deletedShotIds,
     nextCustomStamps = customStamps,
-    immediate = false
+    immediate = false,
+    nextMavicMaintenance = mavicMaintenance
   ) {
     const payload = {
       initialized: true,
@@ -481,6 +490,7 @@ export default function DroneFlightDeckPage() {
       customStamps: nextCustomStamps,
       deletedMissionIds: nextDeletedMissions,
       deletedShotIds: nextDeletedShots,
+      mavicMaintenance: nextMavicMaintenance,
       updatedAt: new Date().toISOString(),
     };
     latestPayloadRef.current = payload;
@@ -706,6 +716,7 @@ export default function DroneFlightDeckPage() {
           setCustomStamps(localLoaded.customStamps || []);
           setDeletedMissionIds(localLoaded.deletedMissionIds);
           setDeletedShotIds(localLoaded.deletedShotIds);
+          setMavicMaintenance(localLoaded.mavicMaintenance);
         }
       }
     } catch (e) {}
@@ -727,6 +738,7 @@ export default function DroneFlightDeckPage() {
             setCustomStamps(cleanCloud.customStamps || []);
             setDeletedMissionIds(cleanCloud.deletedMissionIds);
             setDeletedShotIds(cleanCloud.deletedShotIds);
+            setMavicMaintenance(cleanCloud.mavicMaintenance);
             try { localStorage.setItem(MASTER_STORAGE_KEY, JSON.stringify(cleanCloud)); } catch (e) {}
             setSyncStatus('Cloud Synced');
           }
@@ -1433,6 +1445,23 @@ export default function DroneFlightDeckPage() {
     return (
       <div className="min-h-screen bg-[#0b0f17] text-slate-100 p-4 sm:p-8 font-sans flex flex-col justify-between">
         <div className="max-w-6xl mx-auto w-full">
+          {mavicMaintenance && (
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-500/50 bg-rose-950/80 px-5 py-3.5 shadow-lg shadow-rose-950/40">
+              <div className="flex items-center gap-2.5">
+                <span className="text-lg">⚠️</span>
+                <span className="text-sm sm:text-base font-bold tracking-wide text-rose-100 uppercase">
+                  Mavic Pro 4 Down for Maintenance
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={toggleMavicMaintenance}
+                className="rounded-xl bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 transition"
+              >
+                ✓ Mark Ready to Fly
+              </button>
+            </div>
+          )}
           <header className="mb-8 rounded-2xl border border-white/10 bg-slate-900/65 backdrop-blur-md p-5 sm:p-6 shadow-2xl shadow-black/30">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-4">
@@ -1488,6 +1517,15 @@ export default function DroneFlightDeckPage() {
                 >
                   ☁️ Sync
                 </button>
+                {!mavicMaintenance && (
+                  <button
+                    type="button"
+                    onClick={toggleMavicMaintenance}
+                    className="rounded-xl border border-rose-400/25 bg-rose-500/10 px-3 py-2 text-xs sm:text-sm font-medium text-rose-200 hover:bg-rose-500/20 transition"
+                  >
+                    🔧 Flag Maintenance
+                  </button>
+                )}
               </div>
             </div>
 
@@ -1824,6 +1862,23 @@ export default function DroneFlightDeckPage() {
   return (
     <div className="min-h-screen bg-[#0b0f17] text-slate-100 p-3 sm:p-6 font-sans flex flex-col justify-between">
       <div className="max-w-[1600px] mx-auto w-full">
+        {mavicMaintenance && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-500/50 bg-rose-950/80 px-5 py-3 shadow-lg shadow-rose-950/40">
+            <div className="flex items-center gap-2.5">
+              <span className="text-lg">⚠️</span>
+              <span className="text-sm sm:text-base font-bold tracking-wide text-rose-100 uppercase">
+                Mavic Pro 4 Down for Maintenance
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={toggleMavicMaintenance}
+              className="rounded-xl bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 transition"
+            >
+              ✓ Mark Ready to Fly
+            </button>
+          </div>
+        )}
         <header className="mb-5 rounded-2xl border border-white/10 bg-slate-900/65 backdrop-blur-md p-4 shadow-xl shadow-black/25">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
@@ -1853,6 +1908,15 @@ export default function DroneFlightDeckPage() {
               >
                 ☁️ Sync to Phone
               </button>
+              {!mavicMaintenance && (
+                <button
+                  type="button"
+                  onClick={toggleMavicMaintenance}
+                  className="rounded-xl border border-rose-400/25 bg-rose-500/10 px-2.5 py-1.5 text-xs font-medium text-rose-200 hover:bg-rose-500/20 transition"
+                >
+                  🔧 Maintenance
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -2458,5 +2522,6 @@ export default function DroneFlightDeckPage() {
     </div>
   );
 }
+
 
 

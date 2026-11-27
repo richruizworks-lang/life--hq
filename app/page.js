@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 const GMAIL_USER = 'one80carm@gmail.com';
 const DRONE_DECK_URL = '/drone';
+const SPORTS_HQ_URL = 'https://sports-hq.vercel.app';
 
 const URGENT_PRIORITY = 'DEADLINE APPROACHING NEEDS IMMEDIATE ATTENTION';
 const JOB_PRIORITY = '$$$JOB$$$';
@@ -2599,7 +2600,7 @@ function LifeHQPage() {
 
             {/* Right Column: Selected Day Inspector + Quick Add */}
             <div className="space-y-6">
-              <section className="rounded-xl border border-emerald-950 bg-zinc-950/85 backdrop-blur-sm p-5 sticky top-6">
+              <section className="rounded-xl border border-emerald-950 bg-zinc-950/85 backdrop-blur-sm p-5">
                 <div className="mb-3 flex items-center justify-between border-b border-zinc-800 pb-3">
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
@@ -3833,7 +3834,7 @@ function LifeHQPage() {
 
             {/* Right Side Column: CUSTOM LISTS AT THE VERY TOP */}
             <div className="space-y-6">
-              <section className="rounded-xl border border-emerald-950 bg-zinc-950/85 backdrop-blur-sm p-5 sticky top-6">
+              <section className="rounded-xl border border-emerald-950 bg-zinc-950/85 backdrop-blur-sm p-5">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <h2 className="text-base font-semibold text-emerald-400">Custom Lists</h2>
@@ -4140,6 +4141,34 @@ function LifeHQPage() {
                     )}
                   </div>
                 )}
+              </section>
+
+              {/* SPORTS HQ LIVE FEED CARD */}
+              <section className="rounded-xl border border-emerald-950 bg-zinc-950/85 backdrop-blur-sm overflow-hidden">
+                <div className="flex items-center justify-between border-b border-emerald-950/80 px-4 py-3">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-base font-semibold text-emerald-400">
+                      {'\u{1F3C8}'} Sports HQ
+                    </h2>
+                  </div>
+                  <a
+                    href={SPORTS_HQ_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs font-medium text-emerald-300 transition hover:bg-zinc-800"
+                    title="Open Sports HQ in a new tab"
+                  >
+                    {'\u2197\uFE0F'} Fullscreen
+                  </a>
+                </div>
+                <div className="h-[620px] w-full bg-black">
+                  <iframe
+                    src={SPORTS_HQ_URL}
+                    title="Sports HQ Live Feed"
+                    className="h-full w-full border-0"
+                    loading="lazy"
+                  />
+                </div>
               </section>
             </div>
           </div>
