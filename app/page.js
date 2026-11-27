@@ -256,6 +256,7 @@ function LifeHQPage() {
   const [showCompletedSection, setShowCompletedSection] = useState(false);
   const [showLimboSection, setShowLimboSection] = useState(false);
   const [showCustomListsSection, setShowCustomListsSection] = useState(false);
+  const [showSportsHQSection, setShowSportsHQSection] = useState(false);
 
   // Snooze & Reschedule Mini-Picker State
   const [snoozingId, setSnoozingId] = useState(null);
@@ -331,6 +332,7 @@ function LifeHQPage() {
     setShowCompletedSection(false);
     setShowLimboSection(false);
     setShowCustomListsSection(false);
+    setShowSportsHQSection(false);
     setShowBannerCreator(false);
     setActiveListId(null);
     setExpandedGroups({});
@@ -4145,30 +4147,41 @@ function LifeHQPage() {
 
               {/* SPORTS HQ LIVE FEED CARD */}
               <section className="rounded-xl border border-emerald-950 bg-zinc-950/85 backdrop-blur-sm overflow-hidden">
-                <div className="flex items-center justify-between border-b border-emerald-950/80 px-4 py-3">
+                <div className="flex items-center justify-between px-4 py-3">
                   <div className="flex items-center gap-2">
                     <h2 className="text-base font-semibold text-emerald-400">
                       {'\u{1F3C8}'} Sports HQ
                     </h2>
                   </div>
-                  <a
-                    href={SPORTS_HQ_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs font-medium text-emerald-300 transition hover:bg-zinc-800"
-                    title="Open Sports HQ in a new tab"
-                  >
-                    {'\u2197\uFE0F'} Fullscreen
-                  </a>
+                  <div className="flex items-center gap-2">
+                    <a
+                      href={SPORTS_HQ_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs font-medium text-emerald-300 transition hover:bg-zinc-800"
+                      title="Open Sports HQ in a new tab"
+                    >
+                      {'\u2197\uFE0F'} Fullscreen
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => setShowSportsHQSection((prev) => !prev)}
+                      className="rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs font-medium text-emerald-300 transition hover:bg-zinc-800"
+                    >
+                      {showSportsHQSection ? 'Hide' : 'Show'}
+                    </button>
+                  </div>
                 </div>
-                <div className="h-[620px] w-full bg-black">
-                  <iframe
-                    src={SPORTS_HQ_URL}
-                    title="Sports HQ Live Feed"
-                    className="h-full w-full border-0"
-                    loading="lazy"
-                  />
-                </div>
+                {showSportsHQSection && (
+                  <div className="h-[620px] w-full border-t border-emerald-950/80 bg-black">
+                    <iframe
+                      src={SPORTS_HQ_URL}
+                      title="Sports HQ Live Feed"
+                      className="h-full w-full border-0"
+                      loading="lazy"
+                    />
+                  </div>
+                )}
               </section>
             </div>
           </div>
