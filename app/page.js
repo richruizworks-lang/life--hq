@@ -4,6 +4,19 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 const GMAIL_USER = 'one80carm@gmail.com';
 const DRONE_DECK_URL = '/drone';
+
+const TRAVEL_CITIES = [
+  { label: 'Fort Lauderdale, FL', tz: 'America/New_York' },
+  { label: 'New York, NY', tz: 'America/New_York' },
+  { label: 'Las Vegas, NV', tz: 'America/Los_Angeles' },
+  { label: 'Los Angeles, CA', tz: 'America/Los_Angeles' },
+  { label: 'Mexico City, MX', tz: 'America/Mexico_City' },
+  { label: 'Denver, CO', tz: 'America/Denver' },
+  { label: 'Chicago, IL', tz: 'America/Chicago' },
+  { label: 'Honolulu, HI', tz: 'Pacific/Honolulu' },
+  { label: 'London, UK', tz: 'Europe/London' },
+  { label: 'Tokyo, JP', tz: 'Asia/Tokyo' },
+];
 const SPORTS_HQ_URL = 'https://sports-hq-amber.vercel.app/';
 
 const URGENT_PRIORITY = 'DEADLINE APPROACHING NEEDS IMMEDIATE ATTENTION';
@@ -275,6 +288,40 @@ function LifeHQPage() {
   const [todayStr, setTodayStr] = useState('');
   const [tomorrowStr, setTomorrowStr] = useState('');
   const [nowTimeStr, setNowTimeStr] = useState('');
+  const [liveNow, setLiveNow] = useState(null);
+  const [travelCityTz, setTravelCityTz] = useState('America/New_York');
+
+  useEffect(() => {
+    try {
+      const savedTz = localStorage.getItem('lifehq_travel_tz');
+      if (savedTz) setTravelCityTz(savedTz);
+    } catch {}
+    setLiveNow(new Date());
+    const secTimer = setInterval(() => setLiveNow(new Date()), 1000);
+    return () => clearInterval(secTimer);
+  }, []);
+
+  function handleTravelCityChange(tz) {
+    setTravelCityTz(tz);
+    try {
+      localStorage.setItem('lifehq_travel_tz', tz);
+    } catch {}
+  }
+
+  function formatWorldClock(dateObj, timeZone) {
+    if (!dateObj) return '--:--';
+    try {
+      return new Intl.DateTimeFormat('en-US', {
+        timeZone,
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true,
+        timeZoneName: 'short',
+      }).format(dateObj);
+    } catch {
+      return '--:--';
+    }
+  }
   const [currentDayIndex, setCurrentDayIndex] = useState(null);
   const [dateBoundaries, setDateBoundaries] = useState({
     rotwEnd: '',
@@ -2233,6 +2280,32 @@ function LifeHQPage() {
             >
               Archive (14d)
             </button>
+            <div className="flex flex-wrap items-center gap-2 rounded-md border border-emerald-900/80 bg-zinc-950/90 px-3 py-1 text-xs">
+              <div className="flex items-center gap-1.5 border-r border-zinc-800 pr-2.5">
+                <span className="font-bold text-emerald-400">{'\u{1F3E0}'} SATX:</span>
+                <span className="font-mono font-semibold text-white">
+                  {formatWorldClock(liveNow, 'America/Chicago')}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-sky-400">{'\u2708\uFE0F'}</span>
+                <select
+                  value={travelCityTz}
+                  onChange={(e) => handleTravelCityChange(e.target.value)}
+                  className="bg-transparent text-xs font-semibold text-sky-300 outline-none cursor-pointer"
+                  title="Choose Travel Clock City"
+                >
+                  {TRAVEL_CITIES.map((c) => (
+                    <option key={c.label} value={c.tz} className="bg-zinc-900 text-white">
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+                <span className="font-mono font-semibold text-white">
+                  {formatWorldClock(liveNow, travelCityTz)}
+                </span>
+              </div>
+            </div>
           </div>
         </header>
 
