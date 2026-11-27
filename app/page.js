@@ -315,6 +315,7 @@ function LifeHQPage() {
         timeZone,
         hour: 'numeric',
         minute: '2-digit',
+        second: '2-digit',
         hour12: true,
         timeZoneName: 'short',
       }).format(dateObj);
@@ -2280,28 +2281,32 @@ function LifeHQPage() {
             >
               Archive (14d)
             </button>
-            <div className="flex flex-wrap items-center gap-2 rounded-md border border-emerald-900/80 bg-zinc-950/90 px-3 py-1 text-xs">
-              <div className="flex items-center gap-1.5 border-r border-zinc-800 pr-2.5">
-                <span className="font-bold text-emerald-400">{'\u{1F3E0}'} SATX:</span>
-                <span className="font-mono font-semibold text-white">
+                        <div className="mt-2 grid w-full grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="flex flex-col justify-between rounded-xl border border-emerald-700/70 bg-zinc-950/90 px-4 py-3 shadow-[0_0_20px_rgba(16,185,129,0.12)]">
+                <span className="text-xs font-bold uppercase tracking-wider text-emerald-400">
+                  {'\u{1F3E0}'} Home • San Antonio, TX
+                </span>
+                <span className="mt-1 font-mono text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
                   {formatWorldClock(liveNow, 'America/Chicago')}
                 </span>
               </div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-sky-400">{'\u2708\uFE0F'}</span>
-                <select
-                  value={travelCityTz}
-                  onChange={(e) => handleTravelCityChange(e.target.value)}
-                  className="bg-transparent text-xs font-semibold text-sky-300 outline-none cursor-pointer"
-                  title="Choose Travel Clock City"
-                >
-                  {TRAVEL_CITIES.map((c) => (
-                    <option key={c.label} value={c.tz} className="bg-zinc-900 text-white">
-                      {c.label}
-                    </option>
-                  ))}
-                </select>
-                <span className="font-mono font-semibold text-white">
+              <div className="flex flex-col justify-between rounded-xl border border-sky-700/70 bg-zinc-950/90 px-4 py-3 shadow-[0_0_20px_rgba(56,189,248,0.12)]">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs text-sky-400">{'\u2708\uFE0F'}</span>
+                  <select
+                    value={travelCityTz}
+                    onChange={(e) => handleTravelCityChange(e.target.value)}
+                    className="w-full cursor-pointer bg-transparent text-xs font-bold uppercase tracking-wider text-sky-300 outline-none"
+                    title="Choose Travel Clock City"
+                  >
+                    {TRAVEL_CITIES.map((c) => (
+                      <option key={c.label} value={c.tz} className="bg-zinc-900 text-white">
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <span className="mt-1 font-mono text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
                   {formatWorldClock(liveNow, travelCityTz)}
                 </span>
               </div>
