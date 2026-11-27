@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 const GMAIL_USER = 'one80carm@gmail.com';
 const DRONE_DECK_URL = '/drone';
-const SPORTS_HQ_URL = 'https://sports-hq.vercel.app';
+const SPORTS_HQ_URL = 'https://sports-hq-amber.vercel.app/';
 
 const URGENT_PRIORITY = 'DEADLINE APPROACHING NEEDS IMMEDIATE ATTENTION';
 const JOB_PRIORITY = '$$$JOB$$$';
