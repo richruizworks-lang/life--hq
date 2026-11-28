@@ -340,7 +340,7 @@ function LifeHQPage() {
     async function fetchTravelTemp() {
       try {
         const res = await fetch(
-          https://api.open-meteo.com/v1/forecast?latitude=&longitude=¤t=temperature_2m,weather_code&temperature_unit=fahrenheit
+          'https://api.open-meteo.com/v1/forecast?latitude=' + activeTravelCity.lat + '&longitude=' + activeTravelCity.lon + '¤t=temperature_2m,weather_code&temperature_unit=fahrenheit'
         );
         if (!res.ok) return;
         const json = await res.json();
