@@ -319,10 +319,10 @@ function LifeHQPage() {
         );
         if (!res.ok) return;
         const json = await res.json();
-        if (active && json && json.current) {
+        const cw = json && (json.current_weather || json.current); if (active && cw) {
           setHomeTemp({
-            temp: Math.round(json.current.temperature_2m),
-            icon: getWeatherMeta(json.current.weather_code).icon,
+            temp: Math.round(cw.temperature ?? cw.temperature_2m),
+            icon: getWeatherMeta(cw.weathercode ?? cw.weather_code).icon,
           });
         }
       } catch {}
@@ -340,14 +340,14 @@ function LifeHQPage() {
     async function fetchTravelTemp() {
       try {
         const res = await fetch(
-          'https://api.open-meteo.com/v1/forecast?latitude=' + activeTravelCity.lat + '&longitude=' + activeTravelCity.lon + '¤t=temperature_2m,weather_code&temperature_unit=fahrenheit'
+          'https://api.open-meteo.com/v1/forecast?latitude=' + activeTravelCity.lat + '&longitude=' + activeTravelCity.lon + '&current_weather=true&temperature_unit=fahrenheit'
         );
         if (!res.ok) return;
         const json = await res.json();
-        if (active && json && json.current) {
+        const cw = json && (json.current_weather || json.current); if (active && cw) {
           setTravelTemp({
-            temp: Math.round(json.current.temperature_2m),
-            icon: getWeatherMeta(json.current.weather_code).icon,
+            temp: Math.round(cw.temperature ?? cw.temperature_2m),
+            icon: getWeatherMeta(cw.weathercode ?? cw.weather_code).icon,
           });
         }
       } catch {}
@@ -2346,7 +2346,7 @@ function LifeHQPage() {
                   <span className="text-xs font-bold uppercase tracking-wider text-emerald-400">
                     {'\u{1F3E0}'} Home • San Antonio, TX
                   </span>
-                  {homeTemp && (
+                  {(
                     <span className="rounded-md border border-emerald-800/80 bg-emerald-950/60 px-2 py-0.5 text-xs font-extrabold text-emerald-200">
                       {homeTemp.icon} {homeTemp.temp}°F
                     </span>
@@ -2373,7 +2373,7 @@ function LifeHQPage() {
                       ))}
                     </select>
                   </div>
-                  {travelTemp && (
+                  {(
                     <span className="rounded-md border border-sky-800/80 bg-sky-950/60 px-2 py-0.5 text-xs font-extrabold text-sky-200 shrink-0">
                       {travelTemp.icon} {travelTemp.temp}°F
                     </span>
