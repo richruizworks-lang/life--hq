@@ -6,16 +6,16 @@ const GMAIL_USER = 'one80carm@gmail.com';
 const DRONE_DECK_URL = '/drone';
 
 const TRAVEL_CITIES = [
-  { label: 'Fort Lauderdale, FL', tz: 'America/New_York' },
-  { label: 'New York, NY', tz: 'America/New_York' },
-  { label: 'Las Vegas, NV', tz: 'America/Los_Angeles' },
-  { label: 'Los Angeles, CA', tz: 'America/Los_Angeles' },
-  { label: 'Mexico City, MX', tz: 'America/Mexico_City' },
-  { label: 'Denver, CO', tz: 'America/Denver' },
-  { label: 'Chicago, IL', tz: 'America/Chicago' },
-  { label: 'Honolulu, HI', tz: 'Pacific/Honolulu' },
-  { label: 'London, UK', tz: 'Europe/London' },
-  { label: 'Tokyo, JP', tz: 'Asia/Tokyo' },
+  { label: 'Fort Lauderdale, FL', tz: 'America/New_York', lat: 26.1224, lon: -80.1373 },
+  { label: 'New York, NY', tz: 'America/New_York', lat: 40.7128, lon: -74.0060 },
+  { label: 'Las Vegas, NV', tz: 'America/Los_Angeles', lat: 36.1699, lon: -115.1398 },
+  { label: 'Los Angeles, CA', tz: 'America/Los_Angeles', lat: 34.0522, lon: -118.2437 },
+  { label: 'Mexico City, MX', tz: 'America/Mexico_City', lat: 19.4326, lon: -99.1332 },
+  { label: 'Denver, CO', tz: 'America/Denver', lat: 39.7392, lon: -104.9903 },
+  { label: 'Chicago, IL', tz: 'America/Chicago', lat: 41.8781, lon: -87.6298 },
+  { label: 'Honolulu, HI', tz: 'Pacific/Honolulu', lat: 21.3069, lon: -157.8583 },
+  { label: 'London, UK', tz: 'Europe/London', lat: 51.5072, lon: -0.1276 },
+  { label: 'Tokyo, JP', tz: 'Asia/Tokyo', lat: 35.6762, lon: 139.6503 },
 ];
 const SPORTS_HQ_URL = 'https://sports-hq-amber.vercel.app/';
 
@@ -289,22 +289,81 @@ function LifeHQPage() {
   const [tomorrowStr, setTomorrowStr] = useState('');
   const [nowTimeStr, setNowTimeStr] = useState('');
   const [liveNow, setLiveNow] = useState(null);
-  const [travelCityTz, setTravelCityTz] = useState('America/New_York');
+  const [travelCityLabel, setTravelCityLabel] = useState('Fort Lauderdale, FL');
+  const [homeTemp, setHomeTemp] = useState(null);
+  const [travelTemp, setTravelTemp] = useState(null);
+
+  const activeTravelCity = useMemo(
+    () => TRAVEL_CITIES.find((c) => c.label === travelCityLabel) || TRAVEL_CITIES[0],
+    [travelCityLabel]
+  );
 
   useEffect(() => {
     try {
-      const savedTz = localStorage.getItem('lifehq_travel_tz');
-      if (savedTz) setTravelCityTz(savedTz);
+      const savedCity = localStorage.getItem('lifehq_travel_city');
+      if (savedCity && TRAVEL_CITIES.some((c) => c.label === savedCity)) {
+        setTravelCityLabel(savedCity);
+      }
     } catch {}
     setLiveNow(new Date());
     const secTimer = setInterval(() => setLiveNow(new Date()), 1000);
     return () => clearInterval(secTimer);
   }, []);
 
-  function handleTravelCityChange(tz) {
-    setTravelCityTz(tz);
+  useEffect(() => {
+    let active = true;
+    async function fetchHomeTemp() {
+      try {
+        const res = await fetch(
+          'https://api.open-meteo.com/v1/forecast?latitude=29.4241&longitude=-98.4936¤t=temperature_2m,weather_code&temperature_unit=fahrenheit'
+        );
+        if (!res.ok) return;
+        const json = await res.json();
+        if (active && json && json.current) {
+          setHomeTemp({
+            temp: Math.round(json.current.temperature_2m),
+            icon: getWeatherMeta(json.current.weather_code).icon,
+          });
+        }
+      } catch {}
+    }
+    fetchHomeTemp();
+    const t = setInterval(fetchHomeTemp, 900000);
+    return () => {
+      active = false;
+      clearInterval(t);
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    async function fetchTravelTemp() {
+      try {
+        const res = await fetch(
+          https://api.open-meteo.com/v1/forecast?latitude=&longitude=¤t=temperature_2m,weather_code&temperature_unit=fahrenheit
+        );
+        if (!res.ok) return;
+        const json = await res.json();
+        if (active && json && json.current) {
+          setTravelTemp({
+            temp: Math.round(json.current.temperature_2m),
+            icon: getWeatherMeta(json.current.weather_code).icon,
+          });
+        }
+      } catch {}
+    }
+    fetchTravelTemp();
+    const t = setInterval(fetchTravelTemp, 900000);
+    return () => {
+      active = false;
+      clearInterval(t);
+    };
+  }, [activeTravelCity]);
+
+  function handleTravelCityChange(label) {
+    setTravelCityLabel(label);
     try {
-      localStorage.setItem('lifehq_travel_tz', tz);
+      localStorage.setItem('lifehq_travel_city', label);
     } catch {}
   }
 
@@ -2281,33 +2340,47 @@ function LifeHQPage() {
             >
               Archive (14d)
             </button>
-                        <div className="mt-2 grid w-full grid-cols-1 gap-3 sm:grid-cols-2">
+                                    <div className="mt-2 grid w-full grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="flex flex-col justify-between rounded-xl border border-emerald-700/70 bg-zinc-950/90 px-4 py-3 shadow-[0_0_20px_rgba(16,185,129,0.12)]">
-                <span className="text-xs font-bold uppercase tracking-wider text-emerald-400">
-                  {'\u{1F3E0}'} Home • San Antonio, TX
-                </span>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-emerald-400">
+                    {'\u{1F3E0}'} Home • San Antonio, TX
+                  </span>
+                  {homeTemp && (
+                    <span className="rounded-md border border-emerald-800/80 bg-emerald-950/60 px-2 py-0.5 text-xs font-extrabold text-emerald-200">
+                      {homeTemp.icon} {homeTemp.temp}°F
+                    </span>
+                  )}
+                </div>
                 <span className="mt-1 font-mono text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
                   {formatWorldClock(liveNow, 'America/Chicago')}
                 </span>
               </div>
               <div className="flex flex-col justify-between rounded-xl border border-sky-700/70 bg-zinc-950/90 px-4 py-3 shadow-[0_0_20px_rgba(56,189,248,0.12)]">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs text-sky-400">{'\u2708\uFE0F'}</span>
-                  <select
-                    value={travelCityTz}
-                    onChange={(e) => handleTravelCityChange(e.target.value)}
-                    className="w-full cursor-pointer bg-transparent text-xs font-bold uppercase tracking-wider text-sky-300 outline-none"
-                    title="Choose Travel Clock City"
-                  >
-                    {TRAVEL_CITIES.map((c) => (
-                      <option key={c.label} value={c.tz} className="bg-zinc-900 text-white">
-                        {c.label}
-                      </option>
-                    ))}
-                  </select>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-1 items-center gap-1.5 min-w-0">
+                    <span className="text-xs text-sky-400 shrink-0">{'\u2708\uFE0F'}</span>
+                    <select
+                      value={travelCityLabel}
+                      onChange={(e) => handleTravelCityChange(e.target.value)}
+                      className="w-full cursor-pointer bg-transparent text-xs font-bold uppercase tracking-wider text-sky-300 outline-none truncate"
+                      title="Choose Travel Clock City"
+                    >
+                      {TRAVEL_CITIES.map((c) => (
+                        <option key={c.label} value={c.label} className="bg-zinc-900 text-white">
+                          {c.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {travelTemp && (
+                    <span className="rounded-md border border-sky-800/80 bg-sky-950/60 px-2 py-0.5 text-xs font-extrabold text-sky-200 shrink-0">
+                      {travelTemp.icon} {travelTemp.temp}°F
+                    </span>
+                  )}
                 </div>
                 <span className="mt-1 font-mono text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-                  {formatWorldClock(liveNow, travelCityTz)}
+                  {formatWorldClock(liveNow, activeTravelCity.tz)}
                 </span>
               </div>
             </div>
