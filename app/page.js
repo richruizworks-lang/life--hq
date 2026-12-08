@@ -3964,208 +3964,6 @@ function LifeHQPage() {
                 )}
               </section>
 
-              {/* LIMBO / READY TO RESCHEDULE HOLDING BAY (Moved Under Completed Today) */}
-              <section className="rounded-xl border border-purple-800/80 bg-zinc-950/90 backdrop-blur-sm p-5 shadow-[0_0_25px_rgba(168,85,247,0.08)]">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-base font-bold text-purple-300">
-                      {'\u23F8\uFE0F'} Limbo (Ready to Reschedule)
-                    </h2>
-                    <span className="rounded-full border border-purple-700 bg-purple-950/80 px-2 py-0.5 text-[11px] font-bold text-purple-200">
-                      {limboItems.length}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    {limboItems.length > 1 && showLimboSection && (
-                      <button
-                        type="button"
-                        onClick={() => setShowBulkReschedule((prev) => !prev)}
-                        className="rounded border border-emerald-600/80 bg-emerald-950/60 px-2 py-1 text-[11px] font-bold text-emerald-300 hover:bg-emerald-800/60"
-                        title="Reschedule all Limbo items to a new date at once"
-                      >
-                        {'\u{1F4C5}'} Reschedule All
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setShowLimboSection((prev) => !prev)}
-                      className="rounded border border-purple-800/60 bg-purple-950/40 px-2.5 py-1 text-xs font-medium text-purple-200 transition hover:bg-purple-900/50"
-                    >
-                      {showLimboSection ? 'Hide' : 'Show'}
-                    </button>
-                  </div>
-                </div>
-
-                {showLimboSection && (
-                  <div className="mt-3 border-t border-purple-900/40 pt-3">
-                    <p className="mb-3 text-xs text-zinc-400">
-                      Parked off your Calendar & active schedule until you're ready to drop them back in.
-                    </p>
-
-                    {showBulkReschedule && limboItems.length > 0 && (
-                      <div className="mb-3 space-y-2 rounded-lg border border-emerald-500/80 bg-emerald-950/30 p-3">
-                        <p className="text-xs font-bold text-emerald-300">
-                          {'\u{1F4C5}'} Move All {limboItems.length} Limbo Entries To:
-                        </p>
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="date"
-                            className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs text-white outline-none"
-                            value={bulkRescheduleDate}
-                            onChange={(e) => setBulkRescheduleDate(e.target.value)}
-                          />
-                          <button
-                            type="button"
-                            disabled={saving}
-                            onClick={confirmBulkRescheduleFromLimbo}
-                            className="rounded bg-emerald-500 px-3 py-1.5 text-xs font-bold text-black hover:bg-emerald-400 disabled:opacity-50"
-                          >
-                            Confirm All
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setShowBulkReschedule(false)}
-                            className="rounded bg-zinc-800 px-2.5 py-1.5 text-xs text-zinc-300 hover:bg-zinc-700"
-                          >
-                            {'\u2715'}
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {limboItems.length === 0 ? (
-                      <div className="rounded-lg border border-dashed border-zinc-800 p-4 text-center text-xs text-zinc-500">
-                        No entries in Limbo right now. Click{' '}
-                        <span className="text-amber-300 font-semibold">
-                          {'\u{1F4A4}'} Snooze {'\u2192'} To Limbo
-                        </span>{' '}
-                        on any open entry when plans change!
-                      </div>
-                    ) : (
-                      <div className="space-y-2.5 max-h-96 overflow-y-auto pr-1">
-                        {limboItems.map((item) => (
-                          <div
-                            key={item.id}
-                            className="rounded-lg border border-purple-800/60 bg-purple-950/20 p-3"
-                          >
-                            <div className="flex items-start justify-between gap-2">
-                              <div>
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <span className="rounded bg-amber-500/10 border border-amber-500/30 px-1.5 py-0.2 text-[9px] font-bold text-amber-300 uppercase">
-                                    {item.entryTypeTag}
-                                  </span>
-                                  <span className="text-sm font-semibold text-white">
-                                    {item.cleanTitle}
-                                  </span>
-                                </div>
-                                {item.details && (
-                                  <p className="mt-1 whitespace-pre-wrap text-xs text-zinc-400">
-                                    {item.details}
-                                  </p>
-                                )}
-                                <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                                  <span className="rounded border border-emerald-800/70 bg-emerald-950/50 px-1.5 py-0.5 text-[10px] text-emerald-300">
-                                    {item.actualCategory || 'Personal'}
-                                  </span>
-                                  <PriorityBadge priority={item.displayPriority} />
-                                </div>
-                              </div>
-                            </div>
-
-                            {reschedulingId === item.id ? (
-                              <div className="mt-3 space-y-2 rounded-md border border-emerald-700/80 bg-zinc-900/95 p-2.5">
-                                <p className="text-[11px] font-bold text-emerald-400">
-                                  {'\u{1F4C5}'} Pick New Date & Time:
-                                </p>
-                                <input
-                                  type="date"
-                                  className="w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs text-white outline-none"
-                                  value={rescheduleDate}
-                                  onChange={(e) => setRescheduleDate(e.target.value)}
-                                />
-                                <div className="flex items-center gap-1.5">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setRescheduleAllDay(true);
-                                      setRescheduleTime('');
-                                    }}
-                                    className={`rounded px-2 py-1 text-[10px] font-bold uppercase ${
-                                      rescheduleAllDay
-                                        ? 'bg-emerald-500 text-black'
-                                        : 'bg-zinc-800 text-zinc-400 hover:text-white'
-                                    }`}
-                                  >
-                                    ALL DAY
-                                  </button>
-                                  <input
-                                    type="time"
-                                    className="w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs text-white outline-none"
-                                    value={rescheduleTime}
-                                    onChange={(e) => {
-                                      setRescheduleTime(e.target.value);
-                                      setRescheduleAllDay(!e.target.value);
-                                    }}
-                                  />
-                                </div>
-                                <div className="flex gap-1.5 pt-1">
-                                  <button
-                                    type="button"
-                                    disabled={saving}
-                                    onClick={() => confirmRescheduleFromLimbo(item)}
-                                    className="flex-1 rounded bg-emerald-500 py-1 text-xs font-bold text-black hover:bg-emerald-400"
-                                  >
-                                    Confirm Schedule
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setReschedulingId(null)}
-                                    className="rounded bg-zinc-800 px-2.5 py-1 text-xs text-zinc-300 hover:bg-zinc-700"
-                                  >
-                                    Cancel
-                                  </button>
-                                </div>
-                              </div>
-                            ) : (
-                              <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-purple-900/40 pt-2">
-                                <button
-                                  type="button"
-                                  onClick={() => openReschedulePicker(item)}
-                                  className="rounded bg-emerald-500 px-2.5 py-1 text-xs font-bold text-black hover:bg-emerald-400"
-                                >
-                                  {'\u{1F4C5}'} Reschedule
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => snoozeItem(item, 'tomorrow')}
-                                  className="rounded border border-amber-700/80 bg-amber-950/50 px-2 py-1 text-xs font-semibold text-amber-200 hover:bg-amber-900/60"
-                                  title="Push straight to Tomorrow"
-                                >
-                                  {'\u{1F4A4}'} Tomorrow
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => toggleCompleted(item)}
-                                  className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-xs text-zinc-300 hover:bg-zinc-800"
-                                >
-                                  {'\u2713'} Mark Done
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => deleteItem(item.id)}
-                                  className="ml-auto rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-xs text-red-400 hover:bg-red-950/50"
-                                >
-                                  Delete
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </section>
             </div>
 
             {/* Right Side Column: CUSTOM LISTS AT THE VERY TOP */}
@@ -4631,6 +4429,209 @@ function LifeHQPage() {
                         </div>
                       </div>
                     ))}
+                  </div>
+                )}
+              </section>
+
+              {/* LIMBO / READY TO RESCHEDULE HOLDING BAY (Moved Under Completed Today) */}
+              <section className="rounded-xl border border-purple-800/80 bg-zinc-950/90 backdrop-blur-sm p-5 shadow-[0_0_25px_rgba(168,85,247,0.08)]">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-base font-bold text-purple-300">
+                      {'\u23F8\uFE0F'} Limbo (Ready to Reschedule)
+                    </h2>
+                    <span className="rounded-full border border-purple-700 bg-purple-950/80 px-2 py-0.5 text-[11px] font-bold text-purple-200">
+                      {limboItems.length}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {limboItems.length > 1 && showLimboSection && (
+                      <button
+                        type="button"
+                        onClick={() => setShowBulkReschedule((prev) => !prev)}
+                        className="rounded border border-emerald-600/80 bg-emerald-950/60 px-2 py-1 text-[11px] font-bold text-emerald-300 hover:bg-emerald-800/60"
+                        title="Reschedule all Limbo items to a new date at once"
+                      >
+                        {'\u{1F4C5}'} Reschedule All
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setShowLimboSection((prev) => !prev)}
+                      className="rounded border border-purple-800/60 bg-purple-950/40 px-2.5 py-1 text-xs font-medium text-purple-200 transition hover:bg-purple-900/50"
+                    >
+                      {showLimboSection ? 'Hide' : 'Show'}
+                    </button>
+                  </div>
+                </div>
+
+                {showLimboSection && (
+                  <div className="mt-3 border-t border-purple-900/40 pt-3">
+                    <p className="mb-3 text-xs text-zinc-400">
+                      Parked off your Calendar & active schedule until you're ready to drop them back in.
+                    </p>
+
+                    {showBulkReschedule && limboItems.length > 0 && (
+                      <div className="mb-3 space-y-2 rounded-lg border border-emerald-500/80 bg-emerald-950/30 p-3">
+                        <p className="text-xs font-bold text-emerald-300">
+                          {'\u{1F4C5}'} Move All {limboItems.length} Limbo Entries To:
+                        </p>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="date"
+                            className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs text-white outline-none"
+                            value={bulkRescheduleDate}
+                            onChange={(e) => setBulkRescheduleDate(e.target.value)}
+                          />
+                          <button
+                            type="button"
+                            disabled={saving}
+                            onClick={confirmBulkRescheduleFromLimbo}
+                            className="rounded bg-emerald-500 px-3 py-1.5 text-xs font-bold text-black hover:bg-emerald-400 disabled:opacity-50"
+                          >
+                            Confirm All
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setShowBulkReschedule(false)}
+                            className="rounded bg-zinc-800 px-2.5 py-1.5 text-xs text-zinc-300 hover:bg-zinc-700"
+                          >
+                            {'\u2715'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {limboItems.length === 0 ? (
+                      <div className="rounded-lg border border-dashed border-zinc-800 p-4 text-center text-xs text-zinc-500">
+                        No entries in Limbo right now. Click{' '}
+                        <span className="text-amber-300 font-semibold">
+                          {'\u{1F4A4}'} Snooze {'\u2192'} To Limbo
+                        </span>{' '}
+                        on any open entry when plans change!
+                      </div>
+                    ) : (
+                      <div className="space-y-2.5 max-h-96 overflow-y-auto pr-1">
+                        {limboItems.map((item) => (
+                          <div
+                            key={item.id}
+                            className="rounded-lg border border-purple-800/60 bg-purple-950/20 p-3"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="rounded bg-amber-500/10 border border-amber-500/30 px-1.5 py-0.2 text-[9px] font-bold text-amber-300 uppercase">
+                                    {item.entryTypeTag}
+                                  </span>
+                                  <span className="text-sm font-semibold text-white">
+                                    {item.cleanTitle}
+                                  </span>
+                                </div>
+                                {item.details && (
+                                  <p className="mt-1 whitespace-pre-wrap text-xs text-zinc-400">
+                                    {item.details}
+                                  </p>
+                                )}
+                                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                                  <span className="rounded border border-emerald-800/70 bg-emerald-950/50 px-1.5 py-0.5 text-[10px] text-emerald-300">
+                                    {item.actualCategory || 'Personal'}
+                                  </span>
+                                  <PriorityBadge priority={item.displayPriority} />
+                                </div>
+                              </div>
+                            </div>
+
+                            {reschedulingId === item.id ? (
+                              <div className="mt-3 space-y-2 rounded-md border border-emerald-700/80 bg-zinc-900/95 p-2.5">
+                                <p className="text-[11px] font-bold text-emerald-400">
+                                  {'\u{1F4C5}'} Pick New Date & Time:
+                                </p>
+                                <input
+                                  type="date"
+                                  className="w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs text-white outline-none"
+                                  value={rescheduleDate}
+                                  onChange={(e) => setRescheduleDate(e.target.value)}
+                                />
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setRescheduleAllDay(true);
+                                      setRescheduleTime('');
+                                    }}
+                                    className={`rounded px-2 py-1 text-[10px] font-bold uppercase ${
+                                      rescheduleAllDay
+                                        ? 'bg-emerald-500 text-black'
+                                        : 'bg-zinc-800 text-zinc-400 hover:text-white'
+                                    }`}
+                                  >
+                                    ALL DAY
+                                  </button>
+                                  <input
+                                    type="time"
+                                    className="w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs text-white outline-none"
+                                    value={rescheduleTime}
+                                    onChange={(e) => {
+                                      setRescheduleTime(e.target.value);
+                                      setRescheduleAllDay(!e.target.value);
+                                    }}
+                                  />
+                                </div>
+                                <div className="flex gap-1.5 pt-1">
+                                  <button
+                                    type="button"
+                                    disabled={saving}
+                                    onClick={() => confirmRescheduleFromLimbo(item)}
+                                    className="flex-1 rounded bg-emerald-500 py-1 text-xs font-bold text-black hover:bg-emerald-400"
+                                  >
+                                    Confirm Schedule
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setReschedulingId(null)}
+                                    className="rounded bg-zinc-800 px-2.5 py-1 text-xs text-zinc-300 hover:bg-zinc-700"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-purple-900/40 pt-2">
+                                <button
+                                  type="button"
+                                  onClick={() => openReschedulePicker(item)}
+                                  className="rounded bg-emerald-500 px-2.5 py-1 text-xs font-bold text-black hover:bg-emerald-400"
+                                >
+                                  {'\u{1F4C5}'} Reschedule
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => snoozeItem(item, 'tomorrow')}
+                                  className="rounded border border-amber-700/80 bg-amber-950/50 px-2 py-1 text-xs font-semibold text-amber-200 hover:bg-amber-900/60"
+                                  title="Push straight to Tomorrow"
+                                >
+                                  {'\u{1F4A4}'} Tomorrow
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => toggleCompleted(item)}
+                                  className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-xs text-zinc-300 hover:bg-zinc-800"
+                                >
+                                  {'\u2713'} Mark Done
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => deleteItem(item.id)}
+                                  className="ml-auto rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-xs text-red-400 hover:bg-red-950/50"
+                                >
+                                  Delete
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
               </section>
