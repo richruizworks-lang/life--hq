@@ -270,6 +270,94 @@ function LifeHQPage() {
   const [showLimboSection, setShowLimboSection] = useState(false);
   const [showCustomListsSection, setShowCustomListsSection] = useState(false);
   const [showSportsHQSection, setShowSportsHQSection] = useState(false);
+  const [normNote, setNormNote] = useState('');
+  const [normSaveStatus, setNormSaveStatus] = useState('Synced');
+  const normSaveTimerRef = useRef(null);
+  const normNoteIdRef = useRef(null);
+  const normHydratedRef = useRef(false);
+
+  useEffect(() => {
+    if (loading) return;
+    const found = rawItems.find((i) => {
+      if (!i.category) return false;
+      try {
+        const parsed = JSON.parse(i.category);
+        return Boolean(parsed && parsed._isNormNote);
+      } catch {
+        return false;
+      }
+    });
+
+    if (found) {
+      normNoteIdRef.current = found.id;
+      if (!normHydratedRef.current) {
+        try {
+          const parsed = JSON.parse(found.category);
+          const cloudText = typeof parsed.text === 'string' ? parsed.text : '';
+          setNormNote(cloudText);
+          try {
+            localStorage.setItem('lifehq_norm_note', cloudText);
+          } catch {}
+        } catch {}
+        normHydratedRef.current = true;
+      }
+    } else if (!normHydratedRef.current) {
+      try {
+        const savedNote = localStorage.getItem('lifehq_norm_note');
+        if (savedNote !== null) setNormNote(savedNote);
+      } catch {}
+      normHydratedRef.current = true;
+    }
+  }, [rawItems, loading]);
+
+  async function saveNormNoteToSupabase(val) {
+    if (!hasSupabaseConfig) {
+      setNormSaveStatus('Local only');
+      return;
+    }
+    const payload = JSON.stringify({ _isNormNote: true, text: val });
+    try {
+      if (normNoteIdRef.current) {
+        await supabaseRequest('/rest/v1/tasks?id=eq.' + normNoteIdRef.current, {
+          method: 'PATCH',
+          body: JSON.stringify({ category: payload }),
+        });
+      } else {
+        const created = await supabaseRequest('/rest/v1/tasks', {
+          method: 'POST',
+          body: JSON.stringify([
+            {
+              title: 'NORM_MCDONALD_SCRATCHPAD',
+              entry_type: 'task',
+              priority: 'Low',
+              category: payload,
+              due_date: toDateInputValue(new Date()),
+              completed_at: null,
+              status: 'open',
+            },
+          ]),
+        });
+        if (Array.isArray(created) && created[0] && created[0].id) {
+          normNoteIdRef.current = created[0].id;
+        }
+      }
+      setNormSaveStatus('Synced');
+    } catch {
+      setNormSaveStatus('Sync error');
+    }
+  }
+
+  function handleNormNoteChange(val) {
+    setNormNote(val);
+    try {
+      localStorage.setItem('lifehq_norm_note', val);
+    } catch {}
+    setNormSaveStatus('Saving...');
+    if (normSaveTimerRef.current) clearTimeout(normSaveTimerRef.current);
+    normSaveTimerRef.current = setTimeout(() => {
+      saveNormNoteToSupabase(val);
+    }, 700);
+  }
 
   // Snooze & Reschedule Mini-Picker State
   const [snoozingId, setSnoozingId] = useState(null);
@@ -665,7 +753,7 @@ function LifeHQPage() {
         if (!i.category) return true;
         try {
           const parsed = JSON.parse(i.category);
-          return !parsed || (!parsed._isCustomList && !parsed._isCustomBanner);
+          return !parsed || (!parsed._isCustomList && !parsed._isCustomBanner && !parsed._isNormNote);
         } catch {
           return true;
         }
@@ -2348,7 +2436,7 @@ function LifeHQPage() {
                   </span>
                   {(
                     <span className="rounded-md border border-emerald-800/80 bg-emerald-950/60 px-2 py-0.5 text-xs font-extrabold text-emerald-200">
-                      {homeTemp.icon} {homeTemp.temp}°F
+                      {homeTemp ? homeTemp.icon + ' ' + homeTemp.temp : '--'}°F
                     </span>
                   )}
                 </div>
@@ -2375,7 +2463,7 @@ function LifeHQPage() {
                   </div>
                   {(
                     <span className="rounded-md border border-sky-800/80 bg-sky-950/60 px-2 py-0.5 text-xs font-extrabold text-sky-200 shrink-0">
-                      {travelTemp.icon} {travelTemp.temp}°F
+                      {travelTemp ? travelTemp.icon + ' ' + travelTemp.temp : '--'}°F
                     </span>
                   )}
                 </div>
@@ -4333,6 +4421,34 @@ function LifeHQPage() {
                     />
                   </div>
                 )}
+              </section>
+
+              {/* NORM MCDONALD QUICK SCRATCHPAD */}
+              <section className="rounded-xl border border-amber-900/70 bg-zinc-950/85 p-4 backdrop-blur-sm">
+                <div className="mb-2 flex items-center justify-between">
+                  <h2 className="text-sm font-semibold text-amber-300">
+                    {'\u{1F4DD}'} Norm McDonald
+                  </h2>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] uppercase tracking-wider text-amber-400/80">{normSaveStatus}</span>
+                    {normNote && (
+                      <button
+                        type="button"
+                        onClick={() => handleNormNoteChange('')}
+                        className="rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-400 hover:border-red-800 hover:text-red-300"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <textarea
+                  rows={5}
+                  value={normNote}
+                  onChange={(e) => handleNormNoteChange(e.target.value)}
+                  placeholder="Note to self..."
+                  className="w-full resize-y rounded-lg border border-zinc-800 bg-zinc-900/80 p-2.5 text-sm text-zinc-100 placeholder-zinc-500 outline-none focus:border-amber-500/70"
+                />
               </section>
             </div>
           </div>
