@@ -270,6 +270,7 @@ function LifeHQPage() {
   const [showLimboSection, setShowLimboSection] = useState(false);
   const [showCustomListsSection, setShowCustomListsSection] = useState(false);
   const [showSportsHQSection, setShowSportsHQSection] = useState(false);
+  const [showNormSection, setShowNormSection] = useState(false);
   const [normNote, setNormNote] = useState('');
   const [normSavedNotes, setNormSavedNotes] = useState([]);
   const [normEditingId, setNormEditingId] = useState(null);
@@ -623,6 +624,7 @@ function LifeHQPage() {
     setShowLimboSection(false);
     setShowCustomListsSection(false);
     setShowSportsHQSection(false);
+    setShowNormSection(false);
     setShowBannerCreator(false);
     setActiveListId(null);
     setExpandedGroups({});
@@ -4318,7 +4320,7 @@ function LifeHQPage() {
 
               {/* NORM MCDONALD QUICK SCRATCHPAD */}
               <section className="rounded-xl border border-amber-900/70 bg-zinc-950/85 p-4 backdrop-blur-sm">
-                <div className="mb-2 flex items-center justify-between">
+                <div className={(showNormSection ? 'mb-2 ' : '') + 'flex items-center justify-between'}>
                   <div className="flex items-center gap-2">
                     <h2 className="text-sm font-semibold text-amber-300">
                       {'\u{1F4DD}'} Norm McDonald
@@ -4329,10 +4331,27 @@ function LifeHQPage() {
                       </span>
                     )}
                   </div>
-                  <span className="text-[10px] uppercase tracking-wider text-amber-400/80">
-                    {normSaveStatus}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    {showNormSection && (
+                      <span className="text-[10px] uppercase tracking-wider text-amber-400/80">
+                        {normSaveStatus}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setShowNormSection((prev) => !prev)}
+                      className="rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs font-medium text-amber-300 transition hover:bg-zinc-800"
+                    >
+                      {showNormSection ? 'Hide' : 'Show'}
+                    </button>
+                  </div>
                 </div>
+
+                {showNormSection && (
+
+
+                  <>
+
 
                 <textarea
                   rows={3}
@@ -4430,6 +4449,8 @@ function LifeHQPage() {
                       </div>
                     ))}
                   </div>
+                )}
+                </>
                 )}
               </section>
 
