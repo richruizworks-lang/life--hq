@@ -271,6 +271,10 @@ function LifeHQPage() {
   const [showCustomListsSection, setShowCustomListsSection] = useState(false);
   const [showSportsHQSection, setShowSportsHQSection] = useState(false);
   const [normNote, setNormNote] = useState('');
+  const [normSavedNotes, setNormSavedNotes] = useState([]);
+  const [normEditingId, setNormEditingId] = useState(null);
+  const [normSendingId, setNormSendingId] = useState(null);
+  const [normSentId, setNormSentId] = useState(null);
   const [normSaveStatus, setNormSaveStatus] = useState('Synced');
   const normSaveTimerRef = useRef(null);
   const normNoteIdRef = useRef(null);
@@ -293,29 +297,41 @@ function LifeHQPage() {
       if (!normHydratedRef.current) {
         try {
           const parsed = JSON.parse(found.category);
-          const cloudText = typeof parsed.text === 'string' ? parsed.text : '';
-          setNormNote(cloudText);
+          const cloudDraft = typeof parsed.text === 'string' ? parsed.text : '';
+          const cloudNotes = Array.isArray(parsed.notes) ? parsed.notes : [];
+          setNormNote(cloudDraft);
+          setNormSavedNotes(cloudNotes);
           try {
-            localStorage.setItem('lifehq_norm_note', cloudText);
+            localStorage.setItem('lifehq_norm_state', JSON.stringify({ text: cloudDraft, notes: cloudNotes }));
           } catch {}
         } catch {}
         normHydratedRef.current = true;
       }
     } else if (!normHydratedRef.current) {
       try {
-        const savedNote = localStorage.getItem('lifehq_norm_note');
-        if (savedNote !== null) setNormNote(savedNote);
+        const savedState = localStorage.getItem('lifehq_norm_state');
+        if (savedState) {
+          const parsed = JSON.parse(savedState);
+          if (typeof parsed.text === 'string') setNormNote(parsed.text);
+          if (Array.isArray(parsed.notes)) setNormSavedNotes(parsed.notes);
+        } else {
+          const legacyNote = localStorage.getItem('lifehq_norm_note');
+          if (legacyNote !== null) setNormNote(legacyNote);
+        }
       } catch {}
       normHydratedRef.current = true;
     }
   }, [rawItems, loading]);
 
-  async function saveNormNoteToSupabase(val) {
+  async function saveNormStateToSupabase(nextDraft, nextNotes) {
+    try {
+      localStorage.setItem('lifehq_norm_state', JSON.stringify({ text: nextDraft, notes: nextNotes }));
+    } catch {}
     if (!hasSupabaseConfig) {
       setNormSaveStatus('Local only');
       return;
     }
-    const payload = JSON.stringify({ _isNormNote: true, text: val });
+    const payload = JSON.stringify({ _isNormNote: true, text: nextDraft, notes: nextNotes });
     try {
       if (normNoteIdRef.current) {
         await supabaseRequest('/rest/v1/tasks?id=eq.' + normNoteIdRef.current, {
@@ -349,14 +365,93 @@ function LifeHQPage() {
 
   function handleNormNoteChange(val) {
     setNormNote(val);
-    try {
-      localStorage.setItem('lifehq_norm_note', val);
-    } catch {}
     setNormSaveStatus('Saving...');
     if (normSaveTimerRef.current) clearTimeout(normSaveTimerRef.current);
     normSaveTimerRef.current = setTimeout(() => {
-      saveNormNoteToSupabase(val);
+      saveNormStateToSupabase(val, normSavedNotes);
     }, 700);
+  }
+
+  function handleSaveNormNote() {
+    const trimmed = normNote.trim();
+    if (!trimmed) return;
+    if (normSaveTimerRef.current) clearTimeout(normSaveTimerRef.current);
+
+    let nextNotes;
+    if (normEditingId) {
+      nextNotes = normSavedNotes.map((n) =>
+        n.id === normEditingId ? { ...n, text: trimmed } : n
+      );
+      setNormEditingId(null);
+    } else {
+      const stamp = new Date().toLocaleString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+      });
+      nextNotes = [{ id: String(Date.now()), text: trimmed, createdAt: stamp }, ...normSavedNotes];
+    }
+
+    setNormSavedNotes(nextNotes);
+    setNormNote('');
+    setNormSaveStatus('Saving...');
+    saveNormStateToSupabase('', nextNotes);
+  }
+
+  function handleEditNormNote(note) {
+    setNormEditingId(note.id);
+    setNormNote(note.text);
+  }
+
+  function handleCancelNormEdit() {
+    setNormEditingId(null);
+    setNormNote('');
+  }
+
+  function handleDeleteNormNote(id) {
+    if (normSaveTimerRef.current) clearTimeout(normSaveTimerRef.current);
+    const nextNotes = normSavedNotes.filter((n) => n.id !== id);
+    const nextDraft = normEditingId === id ? '' : normNote;
+    if (normEditingId === id) {
+      setNormEditingId(null);
+      setNormNote('');
+    }
+    setNormSavedNotes(nextNotes);
+    setNormSaveStatus('Saving...');
+    saveNormStateToSupabase(nextDraft, nextNotes);
+  }
+
+  async function handleSendNormToTasks(note) {
+    if (!note || !note.text || !hasSupabaseConfig) return;
+    setNormSendingId(note.id);
+    try {
+      const created = await supabaseRequest('/rest/v1/tasks', {
+        method: 'POST',
+        body: JSON.stringify([
+          {
+            title: note.text,
+            entry_type: 'task',
+            priority: 'Medium',
+            category: 'Personal',
+            due_date: toDateInputValue(new Date()),
+            completed_at: null,
+            status: 'open',
+          },
+        ]),
+      });
+      if (Array.isArray(created) && created[0]) {
+        setRawItems((prev) => [created[0], ...prev]);
+      }
+      setNormSentId(note.id);
+      setTimeout(() => {
+        setNormSentId((curr) => (curr === note.id ? null : curr));
+      }, 2000);
+    } catch {
+      setNormSaveStatus('Task error');
+    } finally {
+      setNormSendingId(null);
+    }
   }
 
   // Snooze & Reschedule Mini-Picker State
@@ -4426,29 +4521,118 @@ function LifeHQPage() {
               {/* NORM MCDONALD QUICK SCRATCHPAD */}
               <section className="rounded-xl border border-amber-900/70 bg-zinc-950/85 p-4 backdrop-blur-sm">
                 <div className="mb-2 flex items-center justify-between">
-                  <h2 className="text-sm font-semibold text-amber-300">
-                    {'\u{1F4DD}'} Norm McDonald
-                  </h2>
                   <div className="flex items-center gap-2">
-                    <span className="text-[10px] uppercase tracking-wider text-amber-400/80">{normSaveStatus}</span>
-                    {normNote && (
-                      <button
-                        type="button"
-                        onClick={() => handleNormNoteChange('')}
-                        className="rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-400 hover:border-red-800 hover:text-red-300"
-                      >
-                        Clear
-                      </button>
+                    <h2 className="text-sm font-semibold text-amber-300">
+                      {'\u{1F4DD}'} Norm McDonald
+                    </h2>
+                    {normSavedNotes.length > 0 && (
+                      <span className="rounded-full bg-amber-950/80 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+                        {normSavedNotes.length}
+                      </span>
                     )}
                   </div>
+                  <span className="text-[10px] uppercase tracking-wider text-amber-400/80">
+                    {normSaveStatus}
+                  </span>
                 </div>
+
                 <textarea
-                  rows={5}
+                  rows={3}
                   value={normNote}
                   onChange={(e) => handleNormNoteChange(e.target.value)}
-                  placeholder="Note to self..."
+                  onKeyDown={(e) => {
+                    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                      e.preventDefault();
+                      handleSaveNormNote();
+                    }
+                  }}
+                  placeholder="Note to self... (Ctrl+Enter to save)"
                   className="w-full resize-y rounded-lg border border-zinc-800 bg-zinc-900/80 p-2.5 text-sm text-zinc-100 placeholder-zinc-500 outline-none focus:border-amber-500/70"
                 />
+
+                <div className="mt-2 flex items-center justify-end gap-2">
+                  {normEditingId && (
+                    <button
+                      type="button"
+                      onClick={handleCancelNormEdit}
+                      className="rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+                    >
+                      Cancel
+                    </button>
+                  )}
+                  {normNote && !normEditingId && (
+                    <button
+                      type="button"
+                      onClick={() => handleNormNoteChange('')}
+                      className="rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-400 hover:border-red-800 hover:text-red-300"
+                    >
+                      Clear
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleSaveNormNote}
+                    disabled={!normNote.trim()}
+                    className="rounded border border-amber-700/80 bg-amber-600/20 px-3 py-1 text-xs font-semibold text-amber-200 transition hover:bg-amber-600/35 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {normEditingId ? 'Update Note' : '+ Save Note'}
+                  </button>
+                </div>
+
+                {normSavedNotes.length > 0 && (
+                  <div className="mt-3 max-h-72 space-y-2 overflow-y-auto border-t border-zinc-800/80 pt-3 pr-1">
+                    {normSavedNotes.map((note) => (
+                      <div
+                        key={note.id}
+                        className={
+                          'rounded-lg border p-2.5 transition ' +
+                          (normEditingId === note.id
+                            ? 'border-amber-500/70 bg-amber-950/25'
+                            : 'border-zinc-800/90 bg-zinc-900/70')
+                        }
+                      >
+                        <p className="whitespace-pre-wrap break-words text-xs text-zinc-200">
+                          {note.text}
+                        </p>
+                        <div className="mt-2 flex items-center justify-between gap-2">
+                          <span className="text-[10px] text-zinc-500">
+                            {note.createdAt}
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleSendNormToTasks(note)}
+                              disabled={normSendingId === note.id}
+                              className="rounded border border-emerald-800/80 bg-emerald-950/60 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 transition hover:bg-emerald-900/70 disabled:opacity-50"
+                              title="Send to Today's Open Entries"
+                            >
+                              {normSentId === note.id
+                                ? 'Sent!'
+                                : normSendingId === note.id
+                                  ? '...'
+                                  : '\u2192 Task'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleEditNormNote(note)}
+                              className="rounded border border-zinc-700 bg-zinc-800/80 px-2 py-0.5 text-[10px] text-zinc-300 transition hover:border-amber-600 hover:text-amber-200"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteNormNote(note.id)}
+                              className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 text-[10px] text-zinc-400 transition hover:border-red-800 hover:text-red-300"
+                              title="Delete note"
+                            >
+                              {'\u00D7'}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </section>
             </div>
           </div>
