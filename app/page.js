@@ -584,6 +584,7 @@ function LifeHQPage() {
     priority: JUST_DO_IT_PRIORITY,
     due_date: '',
     due_time: '',
+    end_time: '',
     all_day: true,
     alert_mins: 'none',
     recurrence: 'none',
@@ -600,6 +601,7 @@ function LifeHQPage() {
     priority: JUST_DO_IT_PRIORITY,
     due_date: '',
     due_time: '',
+    end_time: '',
     all_day: true,
     alert_mins: 'none',
     recurrence: 'none',
@@ -719,7 +721,8 @@ function LifeHQPage() {
     const initialNow = new Date();
     const initDateStr = toDateInputValue(initialNow);
     const initTomorrowStr = toDateInputValue(addDays(initialNow, 1));
-    setForm((f) => ({ ...f, due_date: initDateStr, due_time: '', all_day: true }));
+    setForm((f) => ({ ...f, due_date: initDateStr, due_time: '',
+    end_time: '', all_day: true }));
     setBannerDate(initDateStr);
     setRescheduleDate(initDateStr);
     setBulkRescheduleDate(initTomorrowStr);
@@ -950,14 +953,32 @@ function LifeHQPage() {
     return groups;
   }, [customLists, listGroupFilter]);
 
-  function deriveStatus(item, extractedTime, inLimbo = false) {
+  function addOneHourToTime(hhmm) {
+    if (!hhmm || !hhmm.includes(':')) return '';
+    const [h, m] = hhmm.split(':').map(Number);
+    if (Number.isNaN(h) || Number.isNaN(m)) return '';
+    if (h >= 23) return '23:59';
+    return `${String(h + 1).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  }
+
+  function formatBlockTime12h(hhmm) {
+    if (!hhmm || !hhmm.includes(':')) return '';
+    const [h, m] = hhmm.split(':').map(Number);
+    if (Number.isNaN(h) || Number.isNaN(m)) return hhmm;
+    const ampm = h >= 12 ? 'PM' : 'AM';
+    const hr12 = h % 12 === 0 ? 12 : h % 12;
+    return `${hr12}:${String(m).padStart(2, '0')} ${ampm}`;
+  }
+
+  function deriveStatus(item, extractedTime, inLimbo = false, extractedEndTime = '') {
     if (item.completed_at || item.status === 'completed') return 'completed';
     if (inLimbo) return 'limbo';
     if (!todayStr || !item.due_date) return 'open';
 
     const dPart = item.due_date.slice(0, 10);
     if (dPart < todayStr) return 'overdue';
-    if (dPart === todayStr && extractedTime && nowTimeStr && extractedTime < nowTimeStr) {
+    const overdueBoundary = extractedEndTime || extractedTime;
+    if (dPart === todayStr && overdueBoundary && nowTimeStr && overdueBoundary < nowTimeStr) {
       return 'overdue';
     }
     return 'open';
@@ -969,6 +990,7 @@ function LifeHQPage() {
         const parsedTitle = parseTitleAndDetails(i.title);
         const meta = parseCategoryMeta(i.category);
         const dateOnly = i.due_date ? i.due_date.slice(0, 10) : '';
+        const endTimePart = meta.endTime || '';
         const timePart =
           meta.dueTime ||
           (i.due_date && i.due_date.includes('T') ? i.due_date.split('T')[1].slice(0, 5) : '');
@@ -998,6 +1020,7 @@ function LifeHQPage() {
           recurrenceType: meta.recType,
           recurrenceDays: meta.recDays,
           dueTime: timePart,
+          endTime: endTimePart,
           isAllDay: !timePart,
           alertMins: meta.alertMins || 'none',
           inLimbo: isLimbo,
@@ -1005,12 +1028,25 @@ function LifeHQPage() {
           displayPriority,
           isUrgent: displayPriority === URGENT_PRIORITY,
           isJob: displayPriority === JOB_PRIORITY,
-          status: deriveStatus(i, timePart, isLimbo),
+          status: deriveStatus(i, timePart, isLimbo, endTimePart),
         };
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [items, todayStr, nowTimeStr]
   );
+
+  const activeBlockTasks = useMemo(() => {
+    if (!todayStr || !nowTimeStr) return [];
+    return normalizedItems.filter((i) => {
+      if (i.status === 'completed' || i.inLimbo) return false;
+      const dPart = i.due_date ? i.due_date.slice(0, 10) : '';
+      if (dPart !== todayStr || !i.dueTime) return false;
+      if (i.endTime) {
+        return i.dueTime <= nowTimeStr && nowTimeStr <= i.endTime;
+      }
+      return i.dueTime === nowTimeStr;
+    });
+  }, [normalizedItems, todayStr, nowTimeStr]);
 
   // Live Push Notification Engine
   useEffect(() => {
@@ -1656,6 +1692,7 @@ function LifeHQPage() {
 
       const datePart = form.due_date || todayStr || toDateInputValue(new Date());
       const timePart = form.all_day ? '' : (form.due_time || '').trim();
+      const endTimePart = form.all_day ? '' : (form.end_time || '').trim();
       const customPriority = form.priority || JUST_DO_IT_PRIORITY;
       const alertMinsToSave = timePart ? form.alert_mins : 'none';
 
@@ -1667,7 +1704,8 @@ function LifeHQPage() {
         timePart,
         customPriority,
         alertMinsToSave,
-        false
+        false,
+        endTimePart
       );
 
       const priorityToSave = getStrictDbPriority(customPriority);
@@ -1692,6 +1730,7 @@ function LifeHQPage() {
         title: '',
         details: '',
         due_time: '',
+    end_time: '',
         all_day: true,
         alert_mins: 'none',
         recurrence: 'none',
@@ -1710,6 +1749,7 @@ function LifeHQPage() {
     const meta = parseCategoryMeta(item.category);
     const datePart = item.due_date ? item.due_date.slice(0, 10) : todayStr;
     const timePart = meta.dueTime || '';
+    const endTimePart = meta.endTime || '';
     const currentPriority =
       meta.customPriority ||
       (meta.urgent || item.priority === URGENT_PRIORITY
@@ -1727,6 +1767,7 @@ function LifeHQPage() {
       priority: currentPriority,
       due_date: datePart,
       due_time: timePart,
+      end_time: endTimePart,
       all_day: !timePart,
       alert_mins: meta.alertMins || 'none',
       recurrence: meta.recType,
@@ -1749,6 +1790,7 @@ function LifeHQPage() {
 
       const datePart = editForm.due_date || todayStr || toDateInputValue(new Date());
       const timePart = editForm.all_day ? '' : (editForm.due_time || '').trim();
+      const endTimePart = editForm.all_day ? '' : (editForm.end_time || '').trim();
       const customPriority = editForm.priority || JUST_DO_IT_PRIORITY;
       const alertMinsToSave = timePart ? editForm.alert_mins : 'none';
 
@@ -1760,7 +1802,8 @@ function LifeHQPage() {
         timePart,
         customPriority,
         alertMinsToSave,
-        false
+        false,
+        endTimePart
       );
 
       const priorityToSave = getStrictDbPriority(customPriority);
@@ -2408,9 +2451,22 @@ function LifeHQPage() {
                 </span>
               )}
             </div>
-            <p className="mt-1 text-sm italic text-emerald-500/80">
-              “{dailyQuote}”
-            </p>
+            {(() => {
+              const rawQ = typeof dailyQuote === 'string' ? dailyQuote : (dailyQuote?.text || dailyQuote?.quote || '');
+              const parts = rawQ.includes(' \u2014 ') ? rawQ.split(' \u2014 ') : [rawQ, ''];
+              const qText = parts[0];
+              const qAuthor = (typeof dailyQuote === 'object' && dailyQuote?.author) ? dailyQuote.author : (parts[1] || '');
+              return (
+                <p className="mt-1 text-sm italic text-emerald-500/80">
+                  {'\u201C'}{qText}{'\u201D'}
+                  {qAuthor && (
+                    <span className="ml-2 not-italic font-semibold text-emerald-300/90">
+                      {'\u2014'} {qAuthor}
+                    </span>
+                  )}
+                </p>
+              );
+            })()}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -3170,6 +3226,7 @@ function LifeHQPage() {
                             ...f,
                             all_day: true,
                             due_time: '',
+    end_time: '',
                             alert_mins: 'none',
                           }))
                         }
@@ -3243,20 +3300,47 @@ function LifeHQPage() {
             {/* Left Main Column: Progress -> Add Entry -> Tabs -> Open Entries -> Completed -> Limbo */}
             <div className="lg:col-span-2 space-y-6">
               <section className="rounded-xl border border-emerald-950 bg-zinc-950/85 backdrop-blur-sm p-5 shadow-[0_0_25px_rgba(16,185,129,0.05)]">
-                <div className="flex items-center gap-5">
-                  <ProgressRing
-                    percent={progress}
-                    done={todayDoneCount}
-                    total={todayTotalCount}
-                  />
-                  <div>
-                    <p className="text-xs font-medium text-emerald-400">
-                      Daily Progress (Scheduled Today)
-                    </p>
-                    <p className="mt-0.5 text-lg font-bold text-white">
-                      {todayDoneCount} done, {todayLeftCount} left
-                    </p>
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-center gap-5 shrink-0">
+                    <ProgressRing
+                      percent={progress}
+                      done={todayDoneCount}
+                      total={todayTotalCount}
+                    />
+                    <div>
+                      <p className="text-xs font-medium text-emerald-400">
+                        Daily Progress (Scheduled Today)
+                      </p>
+                      <p className="mt-0.5 text-lg font-bold text-white">
+                        {todayDoneCount} done, {todayLeftCount} left
+                      </p>
+                    </div>
                   </div>
+
+                  {activeBlockTasks.length > 0 && (
+                    <div className="flex-1 sm:max-w-md rounded-xl border border-emerald-400/80 bg-emerald-950/55 px-4 py-3 shadow-[0_0_25px_rgba(16,185,129,0.35)]">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-widest text-emerald-300">
+                          <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_#34d399]" />
+                          Active Time Block
+                        </span>
+                        <span className="rounded bg-emerald-500/20 px-2 py-0.5 text-[11px] font-bold text-emerald-200">
+                          {formatBlockTime12h(activeBlockTasks[0].dueTime)}
+                          {activeBlockTasks[0].endTime
+                            ? ` \u2013 ${formatBlockTime12h(activeBlockTasks[0].endTime)}`
+                            : ''}
+                        </span>
+                      </div>
+                      <p className="mt-1 truncate text-sm sm:text-base font-bold text-white">
+                        {activeBlockTasks[0].cleanTitle}
+                      </p>
+                      {activeBlockTasks.length > 1 && (
+                        <p className="mt-0.5 text-[11px] font-medium text-emerald-300/80">
+                          +{activeBlockTasks.length - 1} more active block{activeBlockTasks.length > 2 ? 's' : ''}
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </div>
               </section>
 
@@ -3351,6 +3435,7 @@ function LifeHQPage() {
                               ...f,
                               all_day: true,
                               due_time: '',
+    end_time: '',
                               alert_mins: 'none',
                             }))
                           }
@@ -3365,16 +3450,32 @@ function LifeHQPage() {
                         </button>
                         <input
                           type="time"
-                          className="w-full bg-transparent text-sm text-white outline-none"
+                          className="w-full bg-transparent text-xs sm:text-sm text-white outline-none"
                           value={form.due_time}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setForm((f) => ({
+                              ...f,
+                              due_time: val,
+                              end_time: val ? (f.end_time && f.end_time > val ? f.end_time : addOneHourToTime(val)) : '',
+                              all_day: !val,
+                            }));
+                          }}
+                          title="Start time (automatically switches off ALL DAY)"
+                        />
+                        <span className="text-[10px] font-bold text-zinc-500 shrink-0">to</span>
+                        <input
+                          type="time"
+                          className="w-full bg-transparent text-xs sm:text-sm text-emerald-300 outline-none"
+                          value={form.end_time || ''}
                           onChange={(e) =>
                             setForm((f) => ({
                               ...f,
-                              due_time: e.target.value,
-                              all_day: !e.target.value,
+                              end_time: e.target.value,
+                              all_day: !f.due_time && !e.target.value,
                             }))
                           }
-                          title="Pick a specific time (automatically switches off ALL DAY)"
+                          title="End time (overdue alert fires after this time)"
                         />
                       </div>
 
@@ -3636,6 +3737,7 @@ function LifeHQPage() {
                                       ...f,
                                       all_day: true,
                                       due_time: '',
+    end_time: '',
                                       alert_mins: 'none',
                                     }))
                                   }
@@ -3649,15 +3751,32 @@ function LifeHQPage() {
                                 </button>
                                 <input
                                   type="time"
-                                  className="w-full bg-transparent text-sm text-white outline-none"
+                                  className="w-full bg-transparent text-xs sm:text-sm text-white outline-none"
                                   value={editForm.due_time || ''}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    setEditForm((f) => ({
+                                      ...f,
+                                      due_time: val,
+                                      end_time: val ? (f.end_time && f.end_time > val ? f.end_time : addOneHourToTime(val)) : '',
+                                      all_day: !val,
+                                    }));
+                                  }}
+                                  title="Start time"
+                                />
+                                <span className="text-[10px] font-bold text-zinc-500 shrink-0">to</span>
+                                <input
+                                  type="time"
+                                  className="w-full bg-transparent text-xs sm:text-sm text-emerald-300 outline-none"
+                                  value={editForm.end_time || ''}
                                   onChange={(e) =>
                                     setEditForm((f) => ({
                                       ...f,
-                                      due_time: e.target.value,
-                                      all_day: !e.target.value,
+                                      end_time: e.target.value,
+                                      all_day: !f.due_time && !e.target.value,
                                     }))
                                   }
+                                  title="End time"
                                 />
                               </div>
 
@@ -4830,6 +4949,7 @@ function parseCategoryMeta(rawCategory) {
       recType: 'none',
       recDays: 3,
       dueTime: '',
+      endTime: '',
       urgent: false,
       customPriority: '',
       alertMins: 'none',
@@ -4847,6 +4967,7 @@ function parseCategoryMeta(rawCategory) {
           recType: obj.rec || 'none',
           recDays: obj.days || 3,
           dueTime: obj.t || '',
+          endTime: obj.etm || '',
           urgent: Boolean(obj.urgent),
           customPriority: obj.customPriority || (obj.urgent ? URGENT_PRIORITY : ''),
           alertMins: obj.alertMins !== undefined ? String(obj.alertMins) : 'none',
