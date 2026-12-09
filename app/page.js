@@ -4919,13 +4919,15 @@ function encodeCategoryMeta(
   dueTime,
   customPriority = '',
   alertMins = 'none',
-  inLimbo = false
+  inLimbo = false,
+  endTime = ''
 ) {
   const cat = categoryName || 'Personal';
   const et = entryType || 'task';
   const rec = recurrenceType || 'none';
   const days = Number(customDays) || 3;
   const t = dueTime || '';
+  const etm = endTime || '';
 
   return JSON.stringify({
     _meta: true,
@@ -4934,6 +4936,7 @@ function encodeCategoryMeta(
     rec,
     days,
     t,
+    etm,
     urgent: customPriority === URGENT_PRIORITY,
     customPriority: customPriority || JUST_DO_IT_PRIORITY,
     alertMins: alertMins || 'none',
