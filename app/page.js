@@ -3318,13 +3318,13 @@ function LifeHQPage() {
                   </div>
 
                   {activeBlockTasks.length > 0 && (
-                    <div className="flex-1 sm:max-w-md rounded-xl border border-emerald-400/80 bg-emerald-950/55 px-4 py-3 shadow-[0_0_25px_rgba(16,185,129,0.35)]">
+                    <div className="flex-1 sm:max-w-md rounded-xl border border-amber-400/80 bg-amber-950/45 px-4 py-3 shadow-[0_0_25px_rgba(245,158,11,0.4)]">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-widest text-emerald-300">
-                          <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_#34d399]" />
+                        <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-widest text-amber-300">
+                          <span className="h-2 w-2 rounded-full bg-amber-400 animate-pulse shadow-[0_0_8px_#fbbf24]" />
                           Active Time Block
                         </span>
-                        <span className="rounded bg-emerald-500/20 px-2 py-0.5 text-[11px] font-bold text-emerald-200">
+                        <span className="rounded bg-amber-500/20 px-2 py-0.5 text-[11px] font-bold text-amber-200">
                           {formatBlockTime12h(activeBlockTasks[0].dueTime)}
                           {activeBlockTasks[0].endTime
                             ? ` \u2013 ${formatBlockTime12h(activeBlockTasks[0].endTime)}`
@@ -3335,7 +3335,7 @@ function LifeHQPage() {
                         {activeBlockTasks[0].cleanTitle}
                       </p>
                       {activeBlockTasks.length > 1 && (
-                        <p className="mt-0.5 text-[11px] font-medium text-emerald-300/80">
+                        <p className="mt-0.5 text-[11px] font-medium text-amber-300/80">
                           +{activeBlockTasks.length - 1} more active block{activeBlockTasks.length > 2 ? 's' : ''}
                         </p>
                       )}
