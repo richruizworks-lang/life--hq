@@ -499,7 +499,7 @@ function LifeHQPage() {
     async function fetchHomeTemp() {
       try {
         const res = await fetch(
-          'https://api.open-meteo.com/v1/forecast?latitude=29.4241&longitude=-98.4936&current=temperature_2m,weather_code&temperature_unit=fahrenheit'
+          'https://api.open-meteo.com/v1/forecast?latitude=29.4241&longitude=-98.4936&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&temperature_unit=fahrenheit&timezone=America%2FChicago&forecast_days=5'
         );
         if (!res.ok) return;
         const json = await res.json();
@@ -644,7 +644,7 @@ function LifeHQPage() {
       try {
         setWeatherLoading(true);
         const res = await fetch(
-          'https://api.open-meteo.com/v1/forecast?latitude=29.4241&longitude=-98.4936&current=temperature_2m,weather_code&temperature_unit=fahrenheit'
+          'https://api.open-meteo.com/v1/forecast?latitude=29.4241&longitude=-98.4936&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&temperature_unit=fahrenheit&timezone=America%2FChicago&forecast_days=5'
         );
         if (!res.ok) throw new Error('Weather fetch failed');
         const json = await res.json();
@@ -2455,7 +2455,7 @@ function LifeHQPage() {
               const rawQ = typeof dailyQuote === 'string' ? dailyQuote : (dailyQuote?.text || dailyQuote?.quote || '');
               const parts = rawQ.includes(' \u2014 ') ? rawQ.split(' \u2014 ') : [rawQ, ''];
               const qText = parts[0];
-              const qAuthor = (typeof dailyQuote === 'object' && dailyQuote?.author) ? dailyQuote.author : (parts[1] || '');
+              const qAuthor = (typeof dailyQuote === 'object' && dailyQuote?.author) ? dailyQuote.author : (parts[1] || 'Daily Mindset');
               return (
                 <p className="mt-1 text-sm italic text-emerald-500/80">
                   {'\u201C'}{qText}{'\u201D'}
