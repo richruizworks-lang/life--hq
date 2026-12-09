@@ -499,7 +499,7 @@ function LifeHQPage() {
     async function fetchHomeTemp() {
       try {
         const res = await fetch(
-          'https://api.open-meteo.com/v1/forecast?latitude=29.4241&longitude=-98.4936¤t=temperature_2m,weather_code&temperature_unit=fahrenheit'
+          'https://api.open-meteo.com/v1/forecast?latitude=29.4241&longitude=-98.4936&current=temperature_2m,weather_code&temperature_unit=fahrenheit'
         );
         if (!res.ok) return;
         const json = await res.json();
@@ -524,7 +524,7 @@ function LifeHQPage() {
     async function fetchTravelTemp() {
       try {
         const res = await fetch(
-          'https://api.open-meteo.com/v1/forecast?latitude=' + activeTravelCity.lat + '&longitude=' + activeTravelCity.lon + '¤t=temperature_2m,weather_code&temperature_unit=fahrenheit'
+          'https://api.open-meteo.com/v1/forecast?latitude=' + activeTravelCity.lat + '&longitude=' + activeTravelCity.lon + '&current=temperature_2m,weather_code&temperature_unit=fahrenheit'
         );
         if (!res.ok) return;
         const json = await res.json();
@@ -642,7 +642,7 @@ function LifeHQPage() {
       try {
         setWeatherLoading(true);
         const res = await fetch(
-          'https://api.open-meteo.com/v1/forecast?latitude=29.4241&longitude=-98.4936&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&temperature_unit=fahrenheit&timezone=America%2FChicago&forecast_days=5'
+          'https://api.open-meteo.com/v1/forecast?latitude=29.4241&longitude=-98.4936&current=temperature_2m,weather_code&temperature_unit=fahrenheit'
         );
         if (!res.ok) throw new Error('Weather fetch failed');
         const json = await res.json();
