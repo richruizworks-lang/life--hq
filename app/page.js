@@ -8,14 +8,29 @@ const DRONE_DECK_URL = '/drone';
 const TRAVEL_CITIES = [
   { label: 'Fort Lauderdale, FL', tz: 'America/New_York', lat: 26.1224, lon: -80.1373 },
   { label: 'New York, NY', tz: 'America/New_York', lat: 40.7128, lon: -74.0060 },
+  { label: 'New Orleans, LA', tz: 'America/Chicago', lat: 29.9511, lon: -90.0715 },
+  { label: 'Pensacola, FL', tz: 'America/Chicago', lat: 30.4213, lon: -87.2169 },
+  { label: 'Chicago, IL', tz: 'America/Chicago', lat: 41.8781, lon: -87.6298 },
+  { label: 'Albuquerque, NM', tz: 'America/Denver', lat: 35.0844, lon: -106.6504 },
+  { label: 'Denver, CO', tz: 'America/Denver', lat: 39.7392, lon: -104.9903 },
+  { label: 'Phoenix, AZ', tz: 'America/Phoenix', lat: 33.4484, lon: -112.0740 },
   { label: 'Las Vegas, NV', tz: 'America/Los_Angeles', lat: 36.1699, lon: -115.1398 },
   { label: 'Los Angeles, CA', tz: 'America/Los_Angeles', lat: 34.0522, lon: -118.2437 },
-  { label: 'Mexico City, MX', tz: 'America/Mexico_City', lat: 19.4326, lon: -99.1332 },
-  { label: 'Denver, CO', tz: 'America/Denver', lat: 39.7392, lon: -104.9903 },
-  { label: 'Chicago, IL', tz: 'America/Chicago', lat: 41.8781, lon: -87.6298 },
   { label: 'Honolulu, HI', tz: 'Pacific/Honolulu', lat: 21.3069, lon: -157.8583 },
+  { label: 'Mexico City, MX', tz: 'America/Mexico_City', lat: 19.4326, lon: -99.1332 },
+  { label: 'Montreal, QC', tz: 'America/Toronto', lat: 45.5017, lon: -73.5673 },
+  { label: 'Toronto, ON', tz: 'America/Toronto', lat: 43.6532, lon: -79.3832 },
+  { label: 'Vancouver, BC', tz: 'America/Vancouver', lat: 49.2827, lon: -123.1207 },
   { label: 'London, UK', tz: 'Europe/London', lat: 51.5072, lon: -0.1276 },
+  { label: 'Glasgow, UK', tz: 'Europe/London', lat: 55.8642, lon: -4.2518 },
+  { label: 'Dublin, IE', tz: 'Europe/Dublin', lat: 53.3498, lon: -6.2603 },
+  { label: 'Lisbon, PT', tz: 'Europe/Lisbon', lat: 38.7223, lon: -9.1393 },
+  { label: 'Madrid, ES', tz: 'Europe/Madrid', lat: 40.4168, lon: -3.7038 },
+  { label: 'Paris, FR', tz: 'Europe/Paris', lat: 48.8566, lon: 2.3522 },
+  { label: 'Munich, DE', tz: 'Europe/Berlin', lat: 48.1351, lon: 11.5820 },
+  { label: 'Athens, GR', tz: 'Europe/Athens', lat: 37.9838, lon: 23.7275 },
   { label: 'Tokyo, JP', tz: 'Asia/Tokyo', lat: 35.6762, lon: 139.6503 },
+  { label: 'Sydney, AU', tz: 'Australia/Sydney', lat: -33.8688, lon: 151.2093 },
 ];
 const SPORTS_HQ_URL = 'https://sports-hq-amber.vercel.app/';
 
@@ -271,6 +286,17 @@ function LifeHQPage() {
   const [showCustomListsSection, setShowCustomListsSection] = useState(false);
   const [showSportsHQSection, setShowSportsHQSection] = useState(false);
   const [showNormSection, setShowNormSection] = useState(false);
+
+  useEffect(() => {
+    function handleNormShortcut(e) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'm') {
+        e.preventDefault();
+        setShowNormSection((prev) => !prev);
+      }
+    }
+    window.addEventListener('keydown', handleNormShortcut);
+    return () => window.removeEventListener('keydown', handleNormShortcut);
+  }, []);
   const [normNote, setNormNote] = useState('');
   const [normSavedNotes, setNormSavedNotes] = useState([]);
   const [normEditingId, setNormEditingId] = useState(null);
@@ -549,6 +575,21 @@ function LifeHQPage() {
     try {
       localStorage.setItem('lifehq_travel_city', label);
     } catch {}
+  }
+
+  function formatWorldDate(dateObj, timeZone) {
+    if (!dateObj) return '--';
+    try {
+      return new Intl.DateTimeFormat('en-US', {
+        timeZone,
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      }).format(dateObj);
+    } catch {
+      return '--';
+    }
   }
 
   function formatWorldClock(dateObj, timeZone) {
@@ -2450,6 +2491,18 @@ function LifeHQPage() {
                   {'\u2744'} Holiday Mode
                 </span>
               )}
+              {noZoneInfo && (
+                <span
+                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider ${
+                    noZoneInfo.isBlockingNow
+                      ? 'animate-pulse border-red-500 bg-red-600/90 text-white shadow-[0_0_12px_rgba(239,68,68,0.5)]'
+                      : 'border-emerald-500/50 bg-emerald-950/70 text-emerald-300'
+                  }`}
+                  title={noZoneInfo.label}
+                >
+                  {noZoneInfo.isBlockingNow ? '\u{1F6AB} NOZONE LIVE' : '\u2705 NOZONE CLEAR'}
+                </span>
+              )}
             </div>
             {(() => {
               const rawQ = typeof dailyQuote === 'string' ? dailyQuote : (dailyQuote?.text || dailyQuote?.quote || '');
@@ -2622,6 +2675,9 @@ function LifeHQPage() {
                 </div>
                 <span className="mt-1 font-mono text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
                   {formatWorldClock(liveNow, activeTravelCity.tz)}
+                </span>
+                <span className="mt-0.5 text-xs font-semibold tracking-wide text-sky-300/90">
+                  {formatWorldDate(liveNow, activeTravelCity.tz)}
                 </span>
               </div>
             </div>
@@ -3331,9 +3387,19 @@ function LifeHQPage() {
                             : ''}
                         </span>
                       </div>
-                      <p className="mt-1 truncate text-sm sm:text-base font-bold text-white">
-                        {activeBlockTasks[0].cleanTitle}
-                      </p>
+                      <div className="mt-1.5 flex items-center justify-between gap-2">
+                        <p className="truncate text-sm sm:text-base font-bold text-white">
+                          {activeBlockTasks[0].cleanTitle}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => toggleCompleted(activeBlockTasks[0])}
+                          className="shrink-0 rounded-md border border-emerald-400/60 bg-emerald-500/20 px-2.5 py-1 text-[11px] font-extrabold text-emerald-200 transition hover:bg-emerald-500/35"
+                          title="Mark active block complete"
+                        >
+                          {'\u2713'} Done
+                        </button>
+                      </div>
                       {activeBlockTasks.length > 1 && (
                         <p className="mt-0.5 text-[11px] font-medium text-amber-300/80">
                           +{activeBlockTasks.length - 1} more active block{activeBlockTasks.length > 2 ? 's' : ''}
@@ -3909,7 +3975,7 @@ function LifeHQPage() {
                                             item.fullDueDateTime,
                                             todayStr,
                                             tomorrowStr
-                                          )}`
+                                          )}${item.endTime ? ` \u2013 ${formatBlockTime12h(item.endTime)}` : ''}`
                                         : `\u{1F4C5} ${formatDueBadge(
                                             item.fullDueDateTime,
                                             todayStr,
