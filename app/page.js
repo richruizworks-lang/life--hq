@@ -3490,7 +3490,7 @@ function LifeHQPage() {
                         onChange={(e) => setForm((f) => ({ ...f, details: e.target.value }))}
                       />
 
-                      <div className="flex items-center justify-between gap-1.5 rounded-md border border-emerald-800/80 bg-zinc-900/90 px-2.5 py-1.5 sm:col-span-4">
+                      <div className="flex flex-wrap items-center gap-2 rounded-md border border-emerald-800/80 bg-zinc-900/90 px-3 py-2 sm:col-span-12">
                         <span className="text-xs font-semibold text-emerald-400 shrink-0">
                           {'\u23F0'} Time:
                         </span>
@@ -3516,7 +3516,7 @@ function LifeHQPage() {
                         </button>
                         <input
                           type="time"
-                          className="w-full bg-transparent text-xs sm:text-sm text-white outline-none"
+                          className="w-auto min-w-[125px] rounded border border-zinc-800 bg-zinc-950/70 px-2 py-1 text-xs sm:text-sm text-white outline-none focus:border-emerald-500"
                           value={form.due_time}
                           onChange={(e) => {
                             const val = e.target.value;
@@ -3532,7 +3532,7 @@ function LifeHQPage() {
                         <span className="text-[10px] font-bold text-zinc-500 shrink-0">to</span>
                         <input
                           type="time"
-                          className="w-full bg-transparent text-xs sm:text-sm text-emerald-300 outline-none"
+                          className="w-auto min-w-[125px] rounded border border-zinc-800 bg-zinc-950/70 px-2 py-1 text-xs sm:text-sm text-emerald-300 outline-none focus:border-emerald-500"
                           value={form.end_time || ''}
                           onChange={(e) =>
                             setForm((f) => ({
@@ -3547,7 +3547,7 @@ function LifeHQPage() {
 
                       <select
                         disabled={form.all_day || !form.due_time}
-                        className={`rounded-md border px-2.5 py-2 text-xs font-semibold outline-none sm:col-span-2 ${
+                        className={`rounded-md border px-2.5 py-2 text-xs font-semibold outline-none sm:col-span-3 ${
                           form.all_day || !form.due_time
                             ? 'border-zinc-800 bg-zinc-900/40 text-zinc-600 cursor-not-allowed'
                             : 'border-amber-700/80 bg-zinc-900/90 text-amber-300 focus:border-amber-500'
@@ -3563,7 +3563,7 @@ function LifeHQPage() {
                         ))}
                       </select>
 
-                      <div className="flex items-center justify-between gap-1 rounded-md border border-zinc-800 bg-zinc-900/90 px-2 py-1.5 sm:col-span-2">
+                      <div className="flex items-center justify-between gap-1 rounded-md border border-zinc-800 bg-zinc-900/90 px-2 py-1.5 sm:col-span-3">
                         <input
                           type="date"
                           className="w-full bg-transparent text-xs text-white outline-none"
@@ -3574,7 +3574,7 @@ function LifeHQPage() {
                       </div>
 
                       <select
-                        className="rounded-md border border-zinc-800 bg-zinc-900/90 px-2.5 py-2 text-xs text-emerald-300 outline-none focus:border-emerald-500 sm:col-span-2"
+                        className="rounded-md border border-zinc-800 bg-zinc-900/90 px-2.5 py-2 text-xs text-emerald-300 outline-none focus:border-emerald-500 sm:col-span-3"
                         value={form.recurrence}
                         onChange={(e) => setForm((f) => ({ ...f, recurrence: e.target.value }))}
                       >
@@ -3604,7 +3604,7 @@ function LifeHQPage() {
                       <button
                         disabled={saving}
                         className={`rounded-md bg-emerald-500 px-4 py-2 text-sm font-semibold text-black transition hover:bg-emerald-400 disabled:opacity-50 ${
-                          form.recurrence === 'custom' ? 'sm:col-span-1' : 'sm:col-span-2'
+                          form.recurrence === 'custom' ? 'sm:col-span-1' : 'sm:col-span-3'
                         }`}
                         type="submit"
                       >
