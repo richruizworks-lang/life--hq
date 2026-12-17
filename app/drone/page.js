@@ -347,6 +347,184 @@ export default function DroneFlightDeckPage() {
   const [livePrecipProb, setLivePrecipProb] = useState(0);
   const [liveWeatherCode, setLiveWeatherCode] = useState(0);
   const [dailyForecast, setDailyForecast] = useState([]);
+  const [watchedDates, setWatchedDates] = useState([]);
+  const [newWatchDate, setNewWatchDate] = useState('');
+  const [newWatchLabel, setNewWatchLabel] = useState('');
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(MASTER_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.watchedDates)) setWatchedDates(parsed.watchedDates);
+      }
+    } catch {}
+    if (!hasSupabaseConfig) return;
+    let active = true;
+    (async () => {
+      try {
+        const rows = await supabaseRequest('/rest/v1/drone_deck_state?select=payload&id=eq.master&limit=1');
+        const cloud = Array.isArray(rows) && rows[0] && rows[0].payload;
+        if (active && cloud && Array.isArray(cloud.watchedDates)) {
+          setWatchedDates(cloud.watchedDates);
+        }
+      } catch {}
+    })();
+    return () => { active = false; };
+  }, []);
+
+  function handleAddWatchedDate(e) {
+    e.preventDefault();
+    if (!newWatchDate) return;
+    const cleanLabel = newWatchLabel.trim();
+    const existingIdx = watchedDates.findIndex((w) => w.date === newWatchDate);
+    let next;
+    if (existingIdx >= 0) {
+      next = watchedDates.map((w, idx) =>
+        idx === existingIdx ? { ...w, label: cleanLabel || w.label } : w
+      );
+    } else {
+      next = [
+        ...watchedDates,
+        { id: 'watch-' + Date.now(), date: newWatchDate, label: cleanLabel },
+      ].sort((a, b) => a.date.localeCompare(b.date));
+    }
+    setWatchedDates(next);
+    setNewWatchDate('');
+    setNewWatchLabel('');
+    persistAll(missions, shots, gear, deletedMissionIds, deletedShotIds, customStamps, true, mavicMaintenance, next);
+  }
+
+  function handleRemoveWatchedDate(dateStr) {
+    const next = watchedDates.filter((w) => w.date !== dateStr);
+    setWatchedDates(next);
+    persistAll(missions, shots, gear, deletedMissionIds, deletedShotIds, customStamps, true, mavicMaintenance, next);
+  }
+
+  function getWatchDateMeta(dateStr) {
+    const parts = (dateStr || '').split('-').map(Number);
+    if (parts.length !== 3) return { display: dateStr, tag: '', isPast: false };
+    const target = new Date(parts[0], parts[1] - 1, parts[2]);
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const diffDays = Math.round((target - today) / 86400000);
+    const display = target.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    let tag = '';
+    if (diffDays < 0) tag = 'Past';
+    else if (diffDays === 0) tag = 'Today';
+    else if (diffDays === 1) tag = 'Tomorrow';
+    else tag = 'In ' + diffDays + 'd';
+    return { display, tag, isPast: diffDays < 0 };
+  }
+
+  function renderWatchlistQuadrant() {
+    return (
+      <section className="rounded-2xl border border-sky-400/25 bg-slate-900/70 backdrop-blur-sm p-4 shadow-xl shadow-black/20">
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-sky-400">
+              Shoot Date Weather Watchlist
+            </h2>
+            <span className="text-[11px] text-slate-400">
+              16-day live mini forecast · {weatherLocation.name.split(',')[0]}
+            </span>
+          </div>
+          <span className="rounded-full border border-sky-400/30 bg-sky-500/10 px-2 py-0.5 text-[10px] font-bold text-sky-300">
+            {watchedDates.length} {watchedDates.length === 1 ? 'Date' : 'Dates'}
+          </span>
+        </div>
+
+        <form onSubmit={handleAddWatchedDate} className="flex flex-wrap gap-2 mb-3">
+          <input
+            type="date"
+            value={newWatchDate}
+            onChange={(e) => setNewWatchDate(e.target.value)}
+            className="rounded-xl border border-white/10 bg-slate-950/75 px-2.5 py-1.5 text-xs text-white focus:border-sky-400/50 focus:outline-none"
+            required
+          />
+          <input
+            type="text"
+            placeholder="Label (optional, e.g. Sunrise)"
+            value={newWatchLabel}
+            onChange={(e) => setNewWatchLabel(e.target.value)}
+            className="flex-1 min-w-[130px] rounded-xl border border-white/10 bg-slate-950/75 px-2.5 py-1.5 text-xs text-white placeholder-slate-500 focus:border-sky-400/50 focus:outline-none"
+          />
+          <button
+            type="submit"
+            className="rounded-xl bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400 transition shrink-0"
+          >
+            + Watch
+          </button>
+        </form>
+
+        {watchedDates.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-white/10 bg-slate-950/40 px-3 py-4 text-center text-xs text-slate-500">
+            Pick a future date to track its forecast as it gets closer (auto-updates up to 16 days out).
+          </p>
+        ) : (
+          <div className="space-y-2 max-h-64 overflow-y-auto pr-0.5">
+            {watchedDates.map((item) => {
+              const fc = dailyForecast.find((d) => d.date === item.date);
+              const meta = getWatchDateMeta(item.date);
+              return (
+                <div
+                  key={item.date}
+                  className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 transition ${
+                    meta.isPast
+                      ? 'border-white/5 bg-slate-950/30 opacity-55'
+                      : 'border-white/10 bg-slate-950/70 hover:border-sky-400/35'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-bold text-white">{meta.display}</span>
+                      <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300">
+                        {meta.tag}
+                      </span>
+                    </div>
+                    {item.label && (
+                      <p className="text-[11px] text-slate-400 truncate mt-0.5">{item.label}</p>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    {fc ? (
+                      <div
+                        className="flex items-center gap-2 rounded-lg border border-white/10 bg-slate-900/90 px-2.5 py-1 text-xs"
+                        title={`Max Wind ${fc.windMax} mph / Gusts ${fc.gustMax} mph · Rain ${fc.precipMax}%`}
+                      >
+                        <span className="text-lg leading-none">{getWeatherIcon(fc.weatherCode)}</span>
+                        <div className="leading-tight">
+                          <div className="font-bold text-amber-200">
+                            {fc.highF}° <span className="font-normal text-sky-300">/ {fc.lowF}°</span>
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            💨 {fc.windMax}g{fc.gustMax} · 💧{fc.precipMax}%
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <span className="rounded-lg border border-white/5 bg-slate-900/60 px-2 py-1 text-[10px] text-slate-400">
+                        {meta.isPast ? 'Passed' : '⏳ Outside 16d window'}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveWatchedDate(item.date)}
+                      className="rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-xs text-slate-400 hover:border-red-400/40 hover:text-red-300 transition"
+                      title="Remove watched date"
+                    >
+                      ×
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    );
+  }
   const [liveWindDir, setLiveWindDir] = useState('--');
   const [liveHumidity, setLiveHumidity] = useState(null);
   const [liveVisibilityMi, setLiveVisibilityMi] = useState(null);
@@ -480,7 +658,8 @@ export default function DroneFlightDeckPage() {
     nextDeletedShots = deletedShotIds,
     nextCustomStamps = customStamps,
     immediate = false,
-    nextMavicMaintenance = mavicMaintenance
+    nextMavicMaintenance = mavicMaintenance,
+    nextWatchedDates = watchedDates
   ) {
     const payload = {
       initialized: true,
@@ -491,6 +670,7 @@ export default function DroneFlightDeckPage() {
       deletedMissionIds: nextDeletedMissions,
       deletedShotIds: nextDeletedShots,
       mavicMaintenance: nextMavicMaintenance,
+      watchedDates: nextWatchedDates,
       updatedAt: new Date().toISOString(),
     };
     latestPayloadRef.current = payload;
@@ -524,7 +704,7 @@ export default function DroneFlightDeckPage() {
         '&longitude=' + lon +
         '&current=temperature_2m,cloud_cover,weather_code,wind_speed_10m,wind_gusts_10m' +
         '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max' +
-        '&forecast_days=7&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto';
+        '&forecast_days=16&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto';
 
       const weatherRes = await fetch(weatherUrl);
       const weatherData = weatherRes.ok ? await weatherRes.json() : null;
@@ -1572,9 +1752,11 @@ export default function DroneFlightDeckPage() {
               </div>
             </form>
 
-            {/* 7-DAY FORECAST STRIP ON TOP-LEFT OF SHOOT MENU */}
+            <div className="mt-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+              <div className="lg:col-span-7">
+                {/* 7-DAY FORECAST STRIP ON TOP-LEFT OF SHOOT MENU */}
             {dailyForecast.length > 0 && (
-              <div className="mt-4 max-w-4xl rounded-xl border border-white/5 bg-slate-950/60 p-3">
+              <div className="rounded-xl border border-white/5 bg-slate-950/60 p-3">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs font-semibold text-slate-300">
                     7-Day Forecast · {weatherLocation.name.split(',')[0]}
@@ -1584,7 +1766,7 @@ export default function DroneFlightDeckPage() {
                   </span>
                 </div>
                 <div className="grid grid-cols-7 gap-2 text-center">
-                  {dailyForecast.map((day) => (
+                  {dailyForecast.slice(0, 7).map((day) => (
                     <div
                       key={day.date}
                       className="rounded-xl p-2 border border-white/5 bg-slate-900/60 hover:border-white/15 transition"
@@ -1600,6 +1782,11 @@ export default function DroneFlightDeckPage() {
                 </div>
               </div>
             )}
+              </div>
+              <div className="lg:col-span-5">
+                {renderWatchlistQuadrant()}
+              </div>
+            </div>
 
             {/* NEW SHOOT FORM */}
             {showNewMission && (
@@ -2035,7 +2222,7 @@ export default function DroneFlightDeckPage() {
                     </div>
                   </div>
                   <div className="grid grid-cols-7 gap-1.5 text-center">
-                    {dailyForecast.map((day) => {
+                    {dailyForecast.slice(0, 7).map((day) => {
                       const isSelectedDay = activeTargetDate === day.date;
                       return (
                         <div
@@ -2456,6 +2643,8 @@ export default function DroneFlightDeckPage() {
                 />
               </section>
             )}
+
+            {renderWatchlistQuadrant()}
           </div>
 
           {/* QUADRANT 3 */}
