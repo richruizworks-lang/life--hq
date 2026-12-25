@@ -90,16 +90,6 @@ const SNOWFLAKES = Array.from({ length: 36 }, (_, i) => ({
   opacity: 0.25 + (i % 4) * 0.12,
 }));
 
-// Weekly NOZONE Schedule (0 = Sunday ... 6 = Saturday)
-const NOZONE_SCHEDULE = {
-  0: null, // Sunday: Open (No banner)
-  1: { label: 'NOZONE UNTIL 11 AM', startMin: 0, endMin: 11 * 60 },
-  2: { label: 'NOZONE 12 PM - 8 PM', startMin: 12 * 60, endMin: 20 * 60 },
-  3: { label: 'NOZONE UNTIL 8 PM', startMin: 0, endMin: 20 * 60 },
-  4: null, // Thursday: Open (No banner)
-  5: { label: 'NOZONE 12 PM - 8 PM', startMin: 12 * 60, endMin: 20 * 60 },
-  6: { label: 'NOZONE 12 PM - 4 PM', startMin: 12 * 60, endMin: 16 * 60 },
-};
 
 const CATEGORIES = [
   'Personal',
@@ -808,25 +798,6 @@ function LifeHQPage() {
     }
     return false;
   }
-
-  // Compute Active NOZONE Banner State
-  const noZoneInfo = useMemo(() => {
-    if (currentDayIndex === null) return null;
-    const rule = NOZONE_SCHEDULE[currentDayIndex];
-    if (!rule) return null;
-
-    let isBlockingNow = false;
-    if (nowTimeStr && nowTimeStr.includes(':')) {
-      const [hh, mm] = nowTimeStr.split(':').map(Number);
-      const currentMinutes = (hh || 0) * 60 + (mm || 0);
-      isBlockingNow = currentMinutes >= rule.startMin && currentMinutes < rule.endMin;
-    }
-
-    return {
-      ...rule,
-      isBlockingNow,
-    };
-  }, [currentDayIndex, nowTimeStr]);
 
   useEffect(() => {
     loadItems();
@@ -1869,6 +1840,44 @@ function LifeHQPage() {
     }
   }
 
+  async function handleSkipTodaysRoutines() {
+    if (!todayStr) return;
+    const dueTodayRoutines = normalizedItems.filter((i) => {
+      if (i.status === 'completed' || i.inLimbo) return false;
+      if (!i.recurrenceType || i.recurrenceType === 'none') return false;
+      const dPart = i.due_date ? i.due_date.slice(0, 10) : '';
+      return dPart === todayStr;
+    });
+
+    if (dueTodayRoutines.length === 0) return;
+
+    const ok = window.confirm(
+      `Skip ${dueTodayRoutines.length} routine ${dueTodayRoutines.length === 1 ? 'task' : 'tasks'} due today and move them to their next scheduled day? (One-time tasks won't be touched.)`
+    );
+    if (!ok) return;
+
+    try {
+      setSaving(true);
+      setError('');
+      for (const item of dueTodayRoutines) {
+        const nextDateOnly = calculateNextDueDateOnly(
+          item.due_date || todayStr,
+          item.recurrenceType,
+          item.recurrenceDays
+        );
+        await supabaseRequest(`/rest/v1/tasks?id=eq.${item.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ due_date: nextDateOnly }),
+        });
+      }
+      await loadItems();
+    } catch (e) {
+      setError(e.message || 'Failed to skip routine tasks');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function toggleCompleted(item) {
     try {
       setSaving(true);
@@ -2445,39 +2454,6 @@ function LifeHQPage() {
           </div>
         )}
 
-        {/* TOP NOZONE BANNER (Hidden on Open Days: Sunday & Thursday) */}
-        {noZoneInfo && (
-          <div
-            className={`mb-5 flex flex-col sm:flex-row items-center justify-between gap-2 rounded-xl border px-4 py-3 text-center sm:text-left transition ${
-              noZoneInfo.isBlockingNow
-                ? 'border-red-500 bg-red-950/60 text-red-100 shadow-[0_0_20px_rgba(239,68,68,0.25)]'
-                : 'border-emerald-800/80 bg-emerald-950/30 text-emerald-200'
-            }`}
-          >
-            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
-              <span
-                className={`rounded-md px-2.5 py-0.5 text-xs font-black uppercase tracking-wider ${
-                  noZoneInfo.isBlockingNow
-                    ? 'animate-pulse bg-red-600 text-white'
-                    : 'bg-emerald-500/20 border border-emerald-500/40 text-emerald-300'
-                }`}
-              >
-                {noZoneInfo.isBlockingNow
-                  ? '\u{1F6AB} NOZONE ACTIVE'
-                  : '\u2705 NOZONE CLEARED'}
-              </span>
-              <span className="text-base sm:text-lg font-extrabold tracking-wide text-white">
-                {noZoneInfo.label}
-              </span>
-            </div>
-            <span className="text-xs font-semibold uppercase tracking-wider opacity-90">
-              {noZoneInfo.isBlockingNow
-                ? '\u{1F512} Restriction Window In Effect \u2014 Hold The Line'
-                : '\u{1F513} Outside Restricted Hours'}
-            </span>
-          </div>
-        )}
-
         <header className="mb-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
           <div>
             <div className="flex items-center gap-2.5">
@@ -2489,18 +2465,6 @@ function LifeHQPage() {
               {isChristmasSeason && (
                 <span className="rounded-full border border-red-500/60 bg-red-950/70 px-2.5 py-0.5 text-[11px] font-bold text-red-200">
                   {'\u2744'} Holiday Mode
-                </span>
-              )}
-              {noZoneInfo && (
-                <span
-                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider ${
-                    noZoneInfo.isBlockingNow
-                      ? 'animate-pulse border-red-500 bg-red-600/90 text-white shadow-[0_0_12px_rgba(239,68,68,0.5)]'
-                      : 'border-emerald-500/50 bg-emerald-950/70 text-emerald-300'
-                  }`}
-                  title={noZoneInfo.label}
-                >
-                  {noZoneInfo.isBlockingNow ? '\u{1F6AB} NOZONE LIVE' : '\u2705 NOZONE CLEAR'}
                 </span>
               )}
             </div>
@@ -3060,9 +3024,30 @@ function LifeHQPage() {
                       {formatDueBadge(selectedCalendarDate || todayStr, todayStr, tomorrowStr)}
                     </h3>
                   </div>
-                  <span className="rounded-full bg-emerald-950 border border-emerald-800 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {(() => {
+                      const routineCount = normalizedItems.filter((i) => {
+                        if (i.status === 'completed' || i.inLimbo) return false;
+                        if (!i.recurrenceType || i.recurrenceType === 'none') return false;
+                        return (i.due_date ? i.due_date.slice(0, 10) : '') === todayStr;
+                      }).length;
+                      if (routineCount === 0) return null;
+                      return (
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={handleSkipTodaysRoutines}
+                          className="rounded-full border border-amber-500/40 bg-amber-950/60 px-2.5 py-0.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-900/60 disabled:opacity-50"
+                          title="Move today's recurring tasks straight to their next scheduled day without marking them done"
+                        >
+                          {'\u{1F6CB}\uFE0F'} Day Off (Skip {routineCount})
+                        </button>
+                      );
+                    })()}
+                    <span className="rounded-full bg-emerald-950 border border-emerald-800 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">
                     {selectedDayItems.length} {selectedDayItems.length === 1 ? 'Open Entry' : 'Open Entries'}
                   </span>
+                  </div>
                 </div>
 
                 {selectedDayBanners.length > 0 && (
