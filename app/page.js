@@ -1846,7 +1846,7 @@ function LifeHQPage() {
       if (i.status === 'completed' || i.inLimbo) return false;
       if (!i.recurrenceType || i.recurrenceType === 'none') return false;
       const dPart = i.due_date ? i.due_date.slice(0, 10) : '';
-      return dPart === todayStr;
+      return Boolean(dPart && dPart <= todayStr);
     });
 
     if (dueTodayRoutines.length === 0) return;
@@ -1860,11 +1860,20 @@ function LifeHQPage() {
       setSaving(true);
       setError('');
       for (const item of dueTodayRoutines) {
-        const nextDateOnly = calculateNextDueDateOnly(
+        let nextDateOnly = calculateNextDueDateOnly(
           item.due_date || todayStr,
           item.recurrenceType,
           item.recurrenceDays
         );
+        let guard = 0;
+        while (nextDateOnly <= todayStr && guard < 366) {
+          nextDateOnly = calculateNextDueDateOnly(
+            nextDateOnly,
+            item.recurrenceType,
+            item.recurrenceDays
+          );
+          guard++;
+        }
         await supabaseRequest(`/rest/v1/tasks?id=eq.${item.id}`, {
           method: 'PATCH',
           body: JSON.stringify({ due_date: nextDateOnly }),
@@ -3025,25 +3034,6 @@ function LifeHQPage() {
                     </h3>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    {(() => {
-                      const routineCount = normalizedItems.filter((i) => {
-                        if (i.status === 'completed' || i.inLimbo) return false;
-                        if (!i.recurrenceType || i.recurrenceType === 'none') return false;
-                        return (i.due_date ? i.due_date.slice(0, 10) : '') === todayStr;
-                      }).length;
-                      if (routineCount === 0) return null;
-                      return (
-                        <button
-                          type="button"
-                          disabled={saving}
-                          onClick={handleSkipTodaysRoutines}
-                          className="rounded-full border border-amber-500/40 bg-amber-950/60 px-2.5 py-0.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-900/60 disabled:opacity-50"
-                          title="Move today's recurring tasks straight to their next scheduled day without marking them done"
-                        >
-                          {'\u{1F6CB}\uFE0F'} Day Off (Skip {routineCount})
-                        </button>
-                      );
-                    })()}
                     <span className="rounded-full bg-emerald-950 border border-emerald-800 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">
                     {selectedDayItems.length} {selectedDayItems.length === 1 ? 'Open Entry' : 'Open Entries'}
                   </span>
@@ -3676,7 +3666,32 @@ function LifeHQPage() {
               <section className="rounded-xl border border-emerald-950 bg-zinc-950/85 backdrop-blur-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-950/80 px-4 py-3">
                   <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                     <h2 className="text-sm font-semibold text-emerald-400">Open Entries</h2>
+                    {(() => {
+                      const routineCount = normalizedItems.filter((i) => {
+                        if (i.status === 'completed' || i.inLimbo) return false;
+                        if (!i.recurrenceType || i.recurrenceType === 'none') return false;
+                        const dPart = i.due_date ? i.due_date.slice(0, 10) : '';
+                        return Boolean(dPart && dPart <= todayStr);
+                      }).length;
+                      return (
+                        <button
+                          type="button"
+                          disabled={saving || routineCount === 0}
+                          onClick={handleSkipTodaysRoutines}
+                          className="rounded-full border border-amber-500/40 bg-amber-950/60 px-2.5 py-0.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-900/60 disabled:cursor-not-allowed disabled:opacity-40"
+                          title={
+                            routineCount > 0
+                              ? "Move today's (and overdue) recurring tasks to their next scheduled day without marking them done"
+                              : "No recurring tasks due today"
+                          }
+                        >
+                          {'\u{1F6CB}\uFE0F'} Day Off ({routineCount > 0 ? `Skip ${routineCount}` : '0 due'})
+                        </button>
+                      );
+                    })()}
+                  </div>
                     <span className="rounded-full border border-emerald-800/60 bg-emerald-950/70 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
                       {visibleItems.length}
                     </span>
