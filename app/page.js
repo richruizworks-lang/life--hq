@@ -255,6 +255,7 @@ function LifeHQPage() {
 
   // Browser Push Notification Permission & Active Banner State
   const [notifPermission, setNotifPermission] = useState('default');
+  const [pushBusy, setPushBusy] = useState(false);
   const [activeAlertToast, setActiveAlertToast] = useState(null);
   const firedAlertsRef = useRef({});
 
@@ -779,24 +780,90 @@ function LifeHQPage() {
     return DAILY_QUOTES[daySeed % DAILY_QUOTES.length];
   }, [todayStr]);
 
+  function urlBase64ToUint8Array(base64String) {
+    const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const rawData = window.atob(base64);
+    const outputArray = new Uint8Array(rawData.length);
+    for (let i = 0; i < rawData.length; ++i) {
+      outputArray[i] = rawData.charCodeAt(i);
+    }
+    return outputArray;
+  }
+
+  async function subscribeDeviceToPush() {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+      return { ok: false, error: 'Background push is not supported in this browser.' };
+    }
+    const vapidKey = (process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || '').trim();
+    if (!vapidKey) {
+      return { ok: false, error: 'NEXT_PUBLIC_VAPID_PUBLIC_KEY is missing from this build.' };
+    }
+    await navigator.serviceWorker.register('/sw.js');
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(vapidKey),
+      });
+    }
+    const res = await fetch('/api/push/subscribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subscription: sub.toJSON() }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return { ok: false, error: data.error || 'Failed to save subscription.' };
+    }
+    return { ok: true };
+  }
+
   async function requestPushPermission() {
     if (typeof window === 'undefined' || !('Notification' in window)) {
-      alert('This browser does not support desktop push notifications.');
+      alert('This browser does not support push notifications.');
       return false;
     }
-    if (Notification.permission === 'granted') {
-      setNotifPermission('granted');
+    try {
+      setPushBusy(true);
+      let perm = Notification.permission;
+      if (perm !== 'granted') {
+        perm = await Notification.requestPermission();
+      }
+      setNotifPermission(perm);
+      if (perm !== 'granted') return false;
+
+      const result = await subscribeDeviceToPush();
+      if (!result.ok) {
+        alert(`Permission granted, but background sync failed: ${result.error}`);
+        return true;
+      }
+      alert('Device registered for background push notifications!');
       return true;
+    } catch (err) {
+      alert(`Push setup error: ${err.message || err}`);
+      return false;
+    } finally {
+      setPushBusy(false);
     }
-    const perm = await Notification.requestPermission();
-    setNotifPermission(perm);
-    if (perm === 'granted') {
-      new Notification("Rich's Life HQ", {
-        body: 'Push notifications are now active for your scheduled entries!',
-      });
-      return true;
+  }
+
+  async function handleSendTestPush() {
+    try {
+      setPushBusy(true);
+      const res = await fetch('/api/push/test', { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert(`Test push failed: ${data.error || res.statusText}`);
+        return;
+      }
+      alert(`Test push sent! (${data.sent}/${data.total} delivered)`);
+    } catch (err) {
+      alert(`Test push error: ${err.message || err}`);
+    } finally {
+      setPushBusy(false);
     }
-    return false;
   }
 
   useEffect(() => {
@@ -2522,6 +2589,17 @@ function LifeHQPage() {
                 ? '\u{1F514} Alerts Active'
                 : '\u{1F514} Enable Push Alerts'}
             </button>
+            {notifPermission === 'granted' && (
+              <button
+                type="button"
+                disabled={pushBusy}
+                onClick={handleSendTestPush}
+                className="rounded-md border border-sky-500/50 bg-sky-950/40 px-2.5 py-1.5 text-xs sm:text-sm font-semibold text-sky-300 transition hover:bg-sky-900/50 disabled:opacity-50"
+                title="Send a test background push notification to all subscribed devices"
+              >
+                {pushBusy ? 'Sending...' : 'Test Push'}
+              </button>
+            )}
             <a
               href={buildGmailInboxUrl()}
               target="_blank"
