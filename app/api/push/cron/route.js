@@ -1,8 +1,6 @@
 ﻿import { NextResponse } from 'next/server';
 import * as webpush from 'web-push';
 
-export const dynamic = 'force-dynamic';
-export const runtime = 'nodejs';
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const SUPABASE_KEY =
