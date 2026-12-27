@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
@@ -263,6 +263,7 @@ function LifeHQPage() {
   const [showBannerCreator, setShowBannerCreator] = useState(false);
   const [bannerText, setBannerText] = useState('');
   const [bannerDate, setBannerDate] = useState('');
+  const [bannerWindow, setBannerWindow] = useState('3');
 
   // Navigation & Filtering State
   const [viewMode, setViewMode] = useState('today'); // 'today' | 'calendar' | 'archive'
@@ -270,7 +271,7 @@ function LifeHQPage() {
   const [activeTab, setActiveTab] = useState('today'); // 'today' | 'tomorrow' | 'rotw' | 'weekend' | 'nextweek' | 'later'
   const [categoryFilter, setCategoryFilter] = useState('All Categories');
 
-  // EXPLICIT SHOW STATES — ALL HARD-DEFAULTED TO FALSE (HIDDEN ON ALL SCREENS)
+  // EXPLICIT SHOW STATES â€” ALL HARD-DEFAULTED TO FALSE (HIDDEN ON ALL SCREENS)
   const [showEntryForm, setShowEntryForm] = useState(false);
   const [showCompletedSection, setShowCompletedSection] = useState(false);
   const [showLimboSection, setShowLimboSection] = useState(false);
@@ -958,11 +959,19 @@ function LifeHQPage() {
       })
       .map((row) => {
         const dStr = row.due_date ? row.due_date.slice(0, 10) : '';
+        let countdownDays = 3;
+        try {
+          const parsed = JSON.parse(row.category);
+          if (parsed && parsed.countdownDays !== undefined) {
+            countdownDays = parsed.countdownDays === 'all' ? 'all' : (Number(parsed.countdownDays) || 3);
+          }
+        } catch {}
         return {
           id: row.id,
           text: row.title || 'UNTITLED BANNER',
           dateStr: dStr,
           daysAway: todayStr && dStr ? getDaysDiff(todayStr, dStr) : null,
+          countdownDays,
         };
       })
       .sort((a, b) => a.dateStr.localeCompare(b.dateStr));
@@ -971,7 +980,7 @@ function LifeHQPage() {
   const activeTopBanners = useMemo(
     () =>
       customBanners.filter(
-        (b) => b.daysAway !== null && b.daysAway >= 0 && b.daysAway <= 300
+        (b) => b.daysAway !== null && b.daysAway >= 0 && b.daysAway <= (Number(b.countdownDays) || 3)
       ),
     [customBanners]
   );
@@ -1710,6 +1719,7 @@ function LifeHQPage() {
     const targetDate = bannerDate || todayStr || toDateInputValue(new Date());
     const payload = {
       _isCustomBanner: true,
+      countdownDays: Number(bannerWindow) || 3,
     };
 
     try {
@@ -2694,11 +2704,11 @@ function LifeHQPage() {
               <div className="flex flex-col justify-between rounded-xl border border-emerald-700/70 bg-zinc-950/90 px-4 py-3 shadow-[0_0_20px_rgba(16,185,129,0.12)]">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold uppercase tracking-wider text-emerald-400">
-                    {'\u{1F3E0}'} Home • San Antonio, TX
+                    {'\u{1F3E0}'} Home â€¢ San Antonio, TX
                   </span>
                   {(
                     <span className="rounded-md border border-emerald-800/80 bg-emerald-950/60 px-2 py-0.5 text-xs font-extrabold text-emerald-200">
-                      {homeTemp ? homeTemp.icon + ' ' + homeTemp.temp : '--'}°F
+                      {homeTemp ? homeTemp.icon + ' ' + homeTemp.temp : '--'}Â°F
                     </span>
                   )}
                 </div>
@@ -2725,7 +2735,7 @@ function LifeHQPage() {
                   </div>
                   {(
                     <span className="rounded-md border border-sky-800/80 bg-sky-950/60 px-2 py-0.5 text-xs font-extrabold text-sky-200 shrink-0">
-                      {travelTemp ? travelTemp.icon + ' ' + travelTemp.temp : '--'}°F
+                      {travelTemp ? travelTemp.icon + ' ' + travelTemp.temp : '--'}Â°F
                     </span>
                   )}
                 </div>
@@ -2746,10 +2756,10 @@ function LifeHQPage() {
             <div className="mb-3 flex items-center justify-between">
               <div>
                 <h2 className="text-sm font-bold uppercase tracking-wider text-sky-300">
-                  {'\u{1F3AF}'} Custom Event Banner Scheduler (30-Day Automatic Countdown)
+                  {'\u{1F3AF}'} Custom Event Banner Scheduler
                 </h2>
                 <p className="text-xs text-zinc-400">
-                  Schedule a headline banner for any future date. It will automatically start counting down across the top of Life HQ 3 days before the event!
+                  Schedule a headline banner for any future date and choose when the top countdown begins (defaults to 3 days before).
                 </p>
               </div>
             </div>
@@ -2759,7 +2769,7 @@ function LifeHQPage() {
               className="grid grid-cols-1 gap-2.5 sm:grid-cols-12"
             >
               <input
-                className="rounded-md border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-white placeholder-zinc-500 outline-none focus:border-sky-400 sm:col-span-7"
+                className="rounded-md border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-white placeholder-zinc-500 outline-none focus:border-sky-400 sm:col-span-5"
                 placeholder="Banner headline (e.g., FLIGHT TO FT. LAUDERDALE @ 2:20 PM)..."
                 value={bannerText}
                 onChange={(e) => setBannerText(e.target.value)}
@@ -2775,6 +2785,17 @@ function LifeHQPage() {
                   required
                 />
               </div>
+              <select
+                aria-label="Countdown window"
+                className="rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-2 text-xs sm:text-sm text-white outline-none focus:border-sky-400 sm:col-span-2"
+                value={bannerWindow}
+                onChange={(e) => setBannerWindow(e.target.value)}
+              >
+                <option value="3">3 days (default)</option>
+                <option value="5">5 days before</option>
+                <option value="10">10 days before</option>
+                <option value="30">30 days before</option>
+              </select>
               <button
                 disabled={saving}
                 type="submit"
@@ -2792,7 +2813,7 @@ function LifeHQPage() {
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {customBanners.map((b) => {
                     const isTodayBanner = b.daysAway === 0;
-                    const isInCountdown = b.daysAway !== null && b.daysAway > 0 && b.daysAway <= 30;
+                    const isInCountdown = b.daysAway !== null && b.daysAway > 0 && b.daysAway <= (Number(b.countdownDays) || 3);
                     return (
                       <div
                         key={b.id}
@@ -2866,8 +2887,8 @@ function LifeHQPage() {
                     <div className="text-right">
                       <span className="text-lg leading-none">{meta.icon}</span>
                       <p className="mt-0.5 text-xs font-bold text-white">
-                        {day.high}°{' '}
-                        <span className="font-normal text-zinc-400">/ {day.low}°</span>
+                        {day.high}Â°{' '}
+                        <span className="font-normal text-zinc-400">/ {day.low}Â°</span>
                       </p>
                     </div>
                   </div>
@@ -3468,7 +3489,7 @@ function LifeHQPage() {
                 </div>
               </section>
 
-              {/* Collapsible Add Task Bar — Defaults to Hidden */}
+              {/* Collapsible Add Task Bar â€” Defaults to Hidden */}
               <section className="rounded-xl border border-emerald-950 bg-zinc-950/85 backdrop-blur-sm">
                 <div className="flex items-center justify-between px-4 py-3">
                   <div className="flex items-center gap-2">
@@ -3477,7 +3498,7 @@ function LifeHQPage() {
                     </h2>
                     {!showEntryForm && (
                       <span className="text-xs text-zinc-500">
-                        (Hidden — click Show to add an entry)
+                        (Hidden â€” click Show to add an entry)
                       </span>
                     )}
                   </div>
@@ -4125,7 +4146,7 @@ function LifeHQPage() {
                           {snoozingId === item.id && (
                             <div className="mt-3 flex flex-wrap items-center gap-1.5 rounded-lg border border-amber-500/60 bg-amber-950/90 p-2.5 text-xs">
                               <span className="font-bold text-amber-300 w-full mb-1">
-                                {'\u{1F4A4}'} Snooze “{item.cleanTitle}” Until:
+                                {'\u{1F4A4}'} Snooze â€œ{item.cleanTitle}â€ Until:
                               </span>
                               <button
                                 type="button"
@@ -4171,7 +4192,7 @@ function LifeHQPage() {
                 )}
               </section>
 
-              {/* COMPLETED TODAY SECTION — Defaults to Hidden */}
+              {/* COMPLETED TODAY SECTION â€” Defaults to Hidden */}
               <section className="rounded-xl border border-purple-900/70 bg-purple-950/15 backdrop-blur-sm">
                 <div className="flex items-center justify-between px-4 py-3">
                   <div className="flex items-center gap-2">
