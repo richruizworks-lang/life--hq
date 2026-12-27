@@ -264,6 +264,7 @@ function LifeHQPage() {
   const [bannerText, setBannerText] = useState('');
   const [bannerDate, setBannerDate] = useState('');
   const [bannerWindow, setBannerWindow] = useState('3');
+  const [bannerUrl, setBannerUrl] = useState('');
 
   // Navigation & Filtering State
   const [viewMode, setViewMode] = useState('today'); // 'today' | 'calendar' | 'archive'
@@ -1717,9 +1718,16 @@ function LifeHQPage() {
     if (!bannerText.trim()) return;
 
     const targetDate = bannerDate || todayStr || toDateInputValue(new Date());
+    const rawUrl = bannerUrl.trim();
+    const cleanUrl = rawUrl
+      ? /^https?:\/\//i.test(rawUrl)
+        ? rawUrl
+        : `https://${rawUrl}`
+      : '';
     const payload = {
       _isCustomBanner: true,
       countdownDays: Number(bannerWindow) || 3,
+      ...(cleanUrl ? { url: cleanUrl } : {}),
     };
 
     try {
@@ -1742,6 +1750,7 @@ function LifeHQPage() {
       });
 
       setBannerText('');
+      setBannerUrl('');
       await loadItems();
     } catch (err) {
       setError(err.message || 'Failed to add event banner');
@@ -2501,29 +2510,34 @@ function LifeHQPage() {
           <div className="mb-4 space-y-2">
             {activeTopBanners.map((b) => {
               const isTodayEvent = b.daysAway === 0;
+              const isSoonEvent = b.daysAway > 0 && b.daysAway <= 3;
               const shortCalendarDate = formatShortCalendarDate(b.dateStr);
               const badgeLabel = isTodayEvent
-                ? "\u{1F3AF} TODAY'S BIG EVENT"
+                ? "\u{1F3AF} DUE TODAY"
                 : b.daysAway === 1
                 ? `\u23F3 TOMORROW (${shortCalendarDate})`
                 : `\u23F3 IN ${b.daysAway} DAYS (${shortCalendarDate})`;
 
+              const cardStyle = isTodayEvent
+                ? 'border-red-500 bg-red-950/75 shadow-[0_0_25px_rgba(239,68,68,0.3)]'
+                : isSoonEvent
+                ? 'border-amber-500/80 bg-amber-950/50 shadow-[0_0_20px_rgba(245,158,11,0.18)]'
+                : 'border-sky-500/60 bg-sky-950/50 shadow-[0_0_20px_rgba(56,189,248,0.15)]';
+
+              const badgeStyle = isTodayEvent
+                ? 'bg-red-500 text-white'
+                : isSoonEvent
+                ? 'bg-amber-400 text-black'
+                : 'bg-sky-400 text-black';
+
               return (
                 <div
                   key={b.id}
-                  className={`flex flex-col sm:flex-row items-center justify-between gap-2 rounded-xl border-2 px-4 py-3 text-center sm:text-left transition ${
-                    isTodayEvent
-                      ? 'border-sky-400 bg-sky-950/75 shadow-[0_0_25px_rgba(56,189,248,0.28)]'
-                      : 'border-amber-500/80 bg-amber-950/50 shadow-[0_0_20px_rgba(245,158,11,0.18)]'
-                  }`}
+                  className={`flex flex-col sm:flex-row items-center justify-between gap-2 rounded-xl border-2 px-4 py-3 text-center sm:text-left transition ${cardStyle}`}
                 >
                   <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
                     <span
-                      className={`rounded-md px-2.5 py-0.5 text-xs font-black uppercase tracking-wider ${
-                        isTodayEvent
-                          ? 'bg-sky-400 text-black'
-                          : 'bg-amber-400 text-black'
-                      }`}
+                      className={`rounded-md px-2.5 py-0.5 text-xs font-black uppercase tracking-wider ${badgeStyle}`}
                     >
                       {badgeLabel}
                     </span>
@@ -2531,14 +2545,27 @@ function LifeHQPage() {
                       {b.text}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteBanner(b.id)}
-                    className="rounded border border-zinc-700 bg-zinc-900/80 px-2.5 py-1 text-xs font-semibold text-zinc-200 hover:bg-red-950/70 hover:border-red-500 hover:text-red-200"
-                    title="Dismiss and delete this banner"
-                  >
-                    {'\u2715'} Dismiss Banner
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {b.url && (
+                      <a
+                        href={b.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="rounded border border-sky-400/70 bg-sky-950/80 px-2.5 py-1 text-xs font-semibold text-sky-200 transition hover:bg-sky-400 hover:text-black"
+                        title="Open linked page in a new tab"
+                      >
+                        Open Link {'\u2197'}
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteBanner(b.id)}
+                      className="rounded border border-zinc-700 bg-zinc-900/80 px-2.5 py-1 text-xs font-semibold text-zinc-200 hover:bg-red-950/70 hover:border-red-500 hover:text-red-200"
+                      title="Dismiss and delete this banner"
+                    >
+                      {'\u2715'} Dismiss Banner
+                    </button>
+                  </div>
                 </div>
               );
             })}
@@ -2803,6 +2830,14 @@ function LifeHQPage() {
               >
                 {saving ? 'Saving...' : '+ Save Banner'}
               </button>
+              <input
+                type="text"
+                inputMode="url"
+                className="rounded-md border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-white placeholder-zinc-500 outline-none focus:border-sky-400 sm:col-span-12"
+                placeholder="Optional link (e.g., https://www.backstage.com/casting/...)"
+                value={bannerUrl}
+                onChange={(e) => setBannerUrl(e.target.value)}
+              />
             </form>
 
             {customBanners.length > 0 && (
