@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
@@ -271,7 +271,7 @@ function LifeHQPage() {
   const [activeTab, setActiveTab] = useState('today'); // 'today' | 'tomorrow' | 'rotw' | 'weekend' | 'nextweek' | 'later'
   const [categoryFilter, setCategoryFilter] = useState('All Categories');
 
-  // EXPLICIT SHOW STATES â€” ALL HARD-DEFAULTED TO FALSE (HIDDEN ON ALL SCREENS)
+  // EXPLICIT SHOW STATES — ALL HARD-DEFAULTED TO FALSE (HIDDEN ON ALL SCREENS)
   const [showEntryForm, setShowEntryForm] = useState(false);
   const [showCompletedSection, setShowCompletedSection] = useState(false);
   const [showLimboSection, setShowLimboSection] = useState(false);
@@ -2704,11 +2704,11 @@ function LifeHQPage() {
               <div className="flex flex-col justify-between rounded-xl border border-emerald-700/70 bg-zinc-950/90 px-4 py-3 shadow-[0_0_20px_rgba(16,185,129,0.12)]">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold uppercase tracking-wider text-emerald-400">
-                    {'\u{1F3E0}'} Home â€¢ San Antonio, TX
+                    {'\u{1F3E0}'} Home • San Antonio, TX
                   </span>
                   {(
                     <span className="rounded-md border border-emerald-800/80 bg-emerald-950/60 px-2 py-0.5 text-xs font-extrabold text-emerald-200">
-                      {homeTemp ? homeTemp.icon + ' ' + homeTemp.temp : '--'}Â°F
+                      {homeTemp ? homeTemp.icon + ' ' + homeTemp.temp : '--'}°F
                     </span>
                   )}
                 </div>
@@ -2735,7 +2735,7 @@ function LifeHQPage() {
                   </div>
                   {(
                     <span className="rounded-md border border-sky-800/80 bg-sky-950/60 px-2 py-0.5 text-xs font-extrabold text-sky-200 shrink-0">
-                      {travelTemp ? travelTemp.icon + ' ' + travelTemp.temp : '--'}Â°F
+                      {travelTemp ? travelTemp.icon + ' ' + travelTemp.temp : '--'}°F
                     </span>
                   )}
                 </div>
@@ -2887,8 +2887,8 @@ function LifeHQPage() {
                     <div className="text-right">
                       <span className="text-lg leading-none">{meta.icon}</span>
                       <p className="mt-0.5 text-xs font-bold text-white">
-                        {day.high}Â°{' '}
-                        <span className="font-normal text-zinc-400">/ {day.low}Â°</span>
+                        {day.high}°{' '}
+                        <span className="font-normal text-zinc-400">/ {day.low}°</span>
                       </p>
                     </div>
                   </div>
@@ -3489,7 +3489,7 @@ function LifeHQPage() {
                 </div>
               </section>
 
-              {/* Collapsible Add Task Bar â€” Defaults to Hidden */}
+              {/* Collapsible Add Task Bar — Defaults to Hidden */}
               <section className="rounded-xl border border-emerald-950 bg-zinc-950/85 backdrop-blur-sm">
                 <div className="flex items-center justify-between px-4 py-3">
                   <div className="flex items-center gap-2">
@@ -3498,7 +3498,7 @@ function LifeHQPage() {
                     </h2>
                     {!showEntryForm && (
                       <span className="text-xs text-zinc-500">
-                        (Hidden â€” click Show to add an entry)
+                        (Hidden — click Show to add an entry)
                       </span>
                     )}
                   </div>
@@ -4146,7 +4146,7 @@ function LifeHQPage() {
                           {snoozingId === item.id && (
                             <div className="mt-3 flex flex-wrap items-center gap-1.5 rounded-lg border border-amber-500/60 bg-amber-950/90 p-2.5 text-xs">
                               <span className="font-bold text-amber-300 w-full mb-1">
-                                {'\u{1F4A4}'} Snooze â€œ{item.cleanTitle}â€ Until:
+                                {'\u{1F4A4}'} Snooze “{item.cleanTitle}” Until:
                               </span>
                               <button
                                 type="button"
@@ -4192,7 +4192,7 @@ function LifeHQPage() {
                 )}
               </section>
 
-              {/* COMPLETED TODAY SECTION â€” Defaults to Hidden */}
+              {/* COMPLETED TODAY SECTION — Defaults to Hidden */}
               <section className="rounded-xl border border-purple-900/70 bg-purple-950/15 backdrop-blur-sm">
                 <div className="flex items-center justify-between px-4 py-3">
                   <div className="flex items-center gap-2">
