@@ -795,7 +795,12 @@ function LifeHQPage() {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
       return { ok: false, error: 'Background push is not supported in this browser.' };
     }
-    const vapidKey = (process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || '').trim();
+    let vapidKey = (process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || '').trim();
+    if (!vapidKey) {
+      const kRes = await fetch('/api/push/subscribe', { cache: 'no-store' });
+      const kData = await kRes.json().catch(() => ({}));
+      vapidKey = (kData.publicKey || '').trim();
+    }
     if (!vapidKey) {
       return { ok: false, error: 'NEXT_PUBLIC_VAPID_PUBLIC_KEY is missing from this build.' };
     }
@@ -966,7 +971,7 @@ function LifeHQPage() {
   const activeTopBanners = useMemo(
     () =>
       customBanners.filter(
-        (b) => b.daysAway !== null && b.daysAway >= 0 && b.daysAway <= 3
+        (b) => b.daysAway !== null && b.daysAway >= 0 && b.daysAway <= 300
       ),
     [customBanners]
   );
@@ -2570,7 +2575,7 @@ function LifeHQPage() {
                   ? 'border-sky-400 bg-sky-400 text-black'
                   : 'border-sky-500/60 bg-sky-950/50 text-sky-300 hover:bg-sky-500 hover:text-black'
               }`}
-              title="Schedule a top banner with a 3-day countdown for a big event"
+              title="Schedule a top banner with a countdown for an upcoming event or deadline"
             >
               {'\u{1F3AF}'} {showBannerCreator ? 'Close Banners' : '+ Add Banner'}
               {customBanners.length > 0 ? ` (${customBanners.length})` : ''}
@@ -2741,7 +2746,7 @@ function LifeHQPage() {
             <div className="mb-3 flex items-center justify-between">
               <div>
                 <h2 className="text-sm font-bold uppercase tracking-wider text-sky-300">
-                  {'\u{1F3AF}'} Custom Event Banner Scheduler (3-Day Automatic Countdown)
+                  {'\u{1F3AF}'} Custom Event Banner Scheduler (30-Day Automatic Countdown)
                 </h2>
                 <p className="text-xs text-zinc-400">
                   Schedule a headline banner for any future date. It will automatically start counting down across the top of Life HQ 3 days before the event!
@@ -2787,7 +2792,7 @@ function LifeHQPage() {
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {customBanners.map((b) => {
                     const isTodayBanner = b.daysAway === 0;
-                    const isInCountdown = b.daysAway !== null && b.daysAway > 0 && b.daysAway <= 3;
+                    const isInCountdown = b.daysAway !== null && b.daysAway > 0 && b.daysAway <= 30;
                     return (
                       <div
                         key={b.id}
